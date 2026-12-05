@@ -30,7 +30,8 @@
 
 		/* Path aliases (paths works without baseUrl in TS 5.0+) */
 		"paths": {
-			"@/*": ["./src/*"]
+			"@/*": ["./src/*"],
+            "@media/platform-ui-sdk": ["../packages/platform-ui-sdk/src/index.ts"]
 		}
 	},
 	"include": ["src", "vite.config.ts"]

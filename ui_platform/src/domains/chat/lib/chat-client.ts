@@ -1,3 +1,4 @@
+import { createClientId, readSessionEvents } from "@media/platform-ui-sdk";
 import type {
   AgentRequest,
   ChatMessage,
@@ -9,14 +10,15 @@ import { appPath } from "@/foundation/lib/app-path";
 async function checked(response: Response): Promise<Response> {
   if (response.status === 401) {
     window.location.href = appPath("/login");
-    throw new Error("Session expired");
+    throw Object.assign(new Error("Session expired"), { status: 401 });
   }
   if (!response.ok) {
     const body = await response
       .json()
       .catch(() => ({ error: "Request failed" }));
-    throw new Error(
-      typeof body.error === "string" ? body.error : "Request failed",
+    throw Object.assign(
+      new Error(typeof body.error === "string" ? body.error : "Request failed"),
+      { status: response.status },
     );
   }
   return response;
@@ -31,11 +33,12 @@ export async function getDefaultSession(): Promise<ChatSession> {
 
 export async function listSessions(
   workspaceId: string,
+  signal?: AbortSignal,
 ): Promise<ChatSession[]> {
   const response = await checked(
     await fetch(
       `/api/chat/sessions?workspace_id=${encodeURIComponent(workspaceId)}`,
-      { credentials: "include" },
+      { credentials: "include", signal },
     ),
   );
   const body = (await response.json()) as { sessions?: ChatSession[] };
@@ -45,6 +48,7 @@ export async function listSessions(
 export async function createSession(
   workspaceId: string,
   title: string,
+  signal?: AbortSignal,
 ): Promise<ChatSession> {
   const response = await checked(
     await fetch("/api/chat/sessions", {
@@ -52,16 +56,24 @@ export async function createSession(
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ workspace_id: workspaceId, title }),
+      signal,
     }),
   );
   return response.json();
 }
 
-export async function listMessages(sessionId: string): Promise<ChatMessage[]> {
+export async function listMessages(
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<ChatMessage[]> {
   const response = await checked(
-    await fetch(`/api/chat/sessions/${sessionId}/messages`, {
-      credentials: "include",
-    }),
+    await fetch(
+      `/api/chat/sessions/${encodeURIComponent(sessionId)}/messages`,
+      {
+        credentials: "include",
+        signal,
+      },
+    ),
   );
   const body = (await response.json()) as { messages?: ChatMessage[] };
   return body.messages ?? [];
@@ -106,6 +118,7 @@ function decodeRequest(
 export async function listAgentRequests(
   sessionId: string,
   turnId?: string,
+  signal?: AbortSignal,
 ): Promise<AgentRequest[]> {
   const query = turnId ? `?turn_id=${encodeURIComponent(turnId)}` : "";
   const response = await checked(
@@ -113,6 +126,7 @@ export async function listAgentRequests(
       `/api/chat/sessions/${encodeURIComponent(sessionId)}/requests${query}`,
       {
         credentials: "include",
+        signal,
       },
     ),
   );
@@ -125,6 +139,7 @@ export async function resolveAgentRequest(
   turnId: string,
   requestId: string,
   response: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<AgentRequest> {
   return checked(
     await fetch(
@@ -134,6 +149,7 @@ export async function resolveAgentRequest(
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ response_json: JSON.stringify(response) }),
+        signal,
       },
     ),
   ).then(async (value) => decodeRequest(await value.json(), sessionId));
@@ -142,6 +158,8 @@ export async function resolveAgentRequest(
 export async function runTurn(
   sessionId: string,
   message: string,
+  key: string = createClientId(),
+  signal?: AbortSignal,
 ): Promise<{ turn_id: string; status: string }> {
   return checked(
     await fetch(`/api/chat/sessions/${sessionId}/turns`, {
@@ -150,7 +168,8 @@ export async function runTurn(
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ message, idempotency_key: createClientId() }),
+      body: JSON.stringify({ message, idempotency_key: key }),
+      signal,
     }),
   ).then((response) => response.json());
 }
@@ -159,6 +178,7 @@ export async function resumeSession(
   sessionId: string,
   epoch: number,
   operationId: string,
+  signal?: AbortSignal,
 ): Promise<void> {
   await checked(
     await fetch(`/api/v1/sessions/${encodeURIComponent(sessionId)}/resume`, {
@@ -169,12 +189,14 @@ export async function resumeSession(
         expected_epoch: epoch,
         operation_id: operationId,
       }),
+      signal,
     }),
   );
 }
 
 export async function interruptTurn(
   sessionId: string,
+  signal?: AbortSignal,
 ): Promise<{ turn_id: string; status: string }> {
   return checked(
     await fetch(`/api/chat/sessions/${sessionId}/interrupt`, {
@@ -182,6 +204,7 @@ export async function interruptTurn(
       credentials: "include",
       headers: { "Content-Type": "application/json" },
       body: "{}",
+      signal,
     }),
   ).then((response) => response.json());
 }
@@ -202,71 +225,7 @@ export async function subscribeSessionEvents(
       },
     ),
   );
-  if (!response.body) throw new Error("Event subscription is unavailable");
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done });
-    const frames = buffer.split(/\r?\n\r?\n/);
-    buffer = frames.pop() ?? "";
-    for (const frame of frames) {
-      const decoded = decodeSessionEventFrame(frame, afterSequence);
-      if (!decoded) continue;
-      afterSequence = decoded.cursor;
-      onEvent(decoded.event, decoded.cursor);
-    }
-    if (done) break;
-  }
-  return afterSequence;
-}
-
-export function decodeSessionEventFrame(
-  frame: string,
-  cursor: number,
-): { event: UniversalEvent; cursor: number } | null {
-  const lines = frame.split(/\r?\n/);
-  const eventName = lines
-    .find((line) => line.startsWith("event:"))
-    ?.slice(6)
-    .trim();
-  if (eventName && eventName !== "message") return null;
-  const data = lines
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.slice(5).trimStart())
-    .join("\n");
-  if (!data) return null;
-  const id = lines
-    .find((line) => line.startsWith("id:"))
-    ?.slice(3)
-    .trim();
-  if (id === undefined || id === "") {
-    return { event: JSON.parse(data) as UniversalEvent, cursor };
-  }
-  const sequence = Number(id);
-  if (!Number.isSafeInteger(sequence) || sequence <= cursor) return null;
-  return { event: JSON.parse(data) as UniversalEvent, cursor: sequence };
-}
-
-export function createClientId(): string {
-  if (typeof globalThis.crypto?.randomUUID === "function") {
-    return globalThis.crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  if (typeof globalThis.crypto?.getRandomValues === "function") {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let index = 0; index < bytes.length; index += 1) {
-      bytes[index] = Math.floor(Math.random() * 256);
-    }
-  }
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (value) =>
-    value.toString(16).padStart(2, "0"),
-  ).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return readSessionEvents(response, afterSequence, signal, onEvent);
 }
 
 export function itemText(item: UniversalEvent["item"]): string {

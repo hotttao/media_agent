@@ -346,5 +346,20 @@
 		"failed": "Request failed. Refresh and try again.",
 		"unknown": "No complete issuance receipt received. Check the list and revoke tokens whose secrets you did not receive before creating another. Issuance will not retry automatically.",
 		"futureExpiry": "Choose a future expiry time."
+	},
+	"chatSession": {
+		"user": "User",
+		"assistant": "Assistant",
+		"tool": "Tool",
+		"toolCall": "Tool call",
+		"toolResult": "Tool result",
+		"placeholder": "Write a message…",
+		"send": "Send message",
+		"stop": "Stop agent",
+		"stopping": "Stopping agent",
+		"configurationSaved": "Agent configuration was saved, but a new session could not be started. Start a new session to continue.",
+		"running": "Running",
+		"completed": "Completed",
+		"failed": "Failed"
 	}
 }

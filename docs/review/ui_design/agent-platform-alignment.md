@@ -2,13 +2,13 @@
 
 2026-11-10。范围：先对齐平台自身的 UI 实现，再提取应用 UI SDK。此记录是源码审查，不代表已经运行浏览器验收。
 
-## 结论
+## 初始结论（实现前）
 
 media_agent 的 `ui_platform` 已有 Shell/Slot、会话列表、聊天、Agent Request、SSE 回放、中断与暂停恢复；尚未形成 agent-platform 中“平台自身和嵌入应用共用同一个 session store、Transcript、Composer”的实现结构。当前 ChatPage 同时承担宿主组合、会话编排和事件投影。直接另写独立 UI SDK 会产生第二套状态机，应先完成平台内部收敛。
 
 对齐目标是状态生命周期、共享组件和可注入端口，不是逐文件照搬。保留本仓库 L0/L1/L2/L3 架构、后端事实所有者及既有 Session Context Version / execution_epoch 规则。
 
-## 证据与差距
+## 初始证据与差距
 
 | 能力 | agent-platform 实现 | 当前 ui_platform 实现 | 状态与处理 |
 |---|---|---|---|
@@ -50,3 +50,36 @@ P4：应用接入及后续能力扩展。pending/files 等能力先按后端协�
 ## 本次工作区处理
 
 此前刚创建但未完成的新 UI SDK 草稿已移出工作区暂存；未修改平台页面。已提交并推送的应用认证、Go/JS Server SDK 不受影响。UI 改造按本对照重新起步。
+
+## 实现验收（2026-12-05）
+
+上方为初始源码审查。现已按计划完成平台接入，再提取同一实现为 `packages/platform-ui-sdk`。当前证据如下：
+
+| 设计声明 | 实现位置 | 测试证据 | 状态 |
+|---|---|---|---|
+| 平台与应用共享单一会话核心 | SDK `src/session/session-runtime.ts`；平台 `domains/chat/hooks/use-session-runtime.ts` | SDK 状态测试与平台完整单测；页面已实际接入 | aligned |
+| API/SSE/effects/drafts 实例注入 | SessionAPI / SessionDependencies；平台 adapter 与 relay-session-api | SDK adapter 测试和实际 Go Relay 组合测试 | aligned |
+| 刷新恢复、快速切换、旧结果隔离 | generation、取消与 Session 查询 | 状态测试 A→B→A；浏览器刷新及快速切换场景 | aligned |
+| 历史/增量/工具去重 | session-projection.ts 与 session-events.ts | 投影、UTF-8 分片、游标/取消、断线恢复测试 | aligned |
+| 外部 Turn 发现与完成刷新 | 持续 Session Event、syncRemoteTurn | 浏览器外部 Turn 测试；不重复提交 Turn | aligned |
+| 受控输入与失败草稿保留 | Composer + DraftAdapter；页面确认后清草稿 | 组件 IME 测试、失败提交/切换草稿浏览器测试 | aligned |
+| 请求权限与表单状态 | 共享 AgentRequestCard、平台标签 wrapper | 现有请求卡片测试继续通过；Go Relay payload_json/response_json 组合验证 | aligned |
+| paused/epoch/resume 规则 | 可选 SessionAPI.resume，平台 adapter 提供实现 | 固定 operation id/epoch 状态测试与浏览器显式恢复 | aligned |
+| 退出/身份边界 | useSessionLifecycle、按身份/Workspace 建立 runtime、Workspace 查询过期保护 | StrictMode/切身份 hook 测试；浏览器退出与重新登录场景 | aligned |
+| 桌面/窄 Slot 工具呈现 | 共享 Transcript 与工具 renderer 端口 | 浏览器桌面/390px 视口无横向溢出；截图已人工检查 | aligned |
+| SDK 不反向依赖宿主或后端 | SDK AST 边界检查、平台 dependency-cruiser | 两类 dep-check 通过 | aligned |
+
+当前 Go Relay 未定义 resume、排队输入、文件或删除路由；SDK 对这些保持明确的能力边界，平台自身既有 resume 继续可用。未复制参考平台的旧 chat/reconnect HTTP 协议。未声称完整移植 agent-platform 全部功能；本次覆盖已批准对齐计划和当前公开协议。
+
+### 自测范围
+
+- `ui_platform`：完整 Vitest、TypeScript、依赖检查和生产构建。
+- `platform-ui-sdk`：核心/adapter/事件/投影 Vitest、TypeScript、声明构建、AST 依赖检查。
+- 实际 Go `NewRelay` handler 的组合测试：历史、创建/提交、请求回应、SSE 游标、跨 Session 404 与无应用 cookie 401。平台上游为确定性 HTTP fixture，没有调用模型。
+- Go SDK `go test -race ./packages/platform-go-sdk/...` 通过。
+- Chrome Playwright 的 7 个浏览器场景通过，使用真实页面和确定性 HTTP fixture。它验证 UI 交互和恢复，不冒充新的真实 Ory/模型验收。
+- 桌面截图：[session-desktop.png](artifacts/session-desktop.png)；移动截图：[session-mobile.png](artifacts/session-mobile.png)。
+
+使用与复现命令见 [UI SDK README](../../../packages/platform-ui-sdk/README.md)。
+
+最终自测计数：平台 50 项、SDK 17 项、实际 Go Relay 组合 2 项、Chrome 浏览器场景 7 项全部通过。TypeScript（含 SDK 接线样例）、SDK 声明构建、Vite 生产构建、平台 dependency-cruiser、SDK AST dep-check、i18n key 检查、Go SDK architecture check 和 `-race` 通过。Biome 检查无 error/warning（保留少量非阻断的模板字符串风格建议）。新增 Yarn lock 项遵循现有 CRLF，空白检查使用 `core.whitespace=cr-at-eol`。

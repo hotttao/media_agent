@@ -5,6 +5,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": resolve(__dirname, "./src"),
+      "@media/platform-ui-sdk": resolve(__dirname,"../packages/platform-ui-sdk/src/index.ts"),
     },
   },
   test: {

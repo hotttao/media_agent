@@ -1,7 +1,7 @@
+import { decodeSessionEventFrame } from "@media/platform-ui-sdk";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  decodeSessionEventFrame,
   interruptTurn,
   listAgentRequests,
   resolveAgentRequest,

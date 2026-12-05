@@ -81,6 +81,17 @@ packages/platform-go-sdk/
 
 **检查要求**：SDK 变更运行包内测试与公共类型检查，并审查依赖、公共导出及与 IDL 的一致性。现有 Go `arch-check` 只检查 Go 依赖，不能据此宣称 JavaScript/TypeScript SDK 的依赖边界已自动验证。
 
+### 浏览器 UI SDK
+
+`packages/platform-ui-sdk/` 是浏览器会话核心与 React 组件，不是 Go 服务，也不导入服务端 SDK。先由 `ui_platform` 的平台页面使用同一份状态机与组件，再供应用通过同源 Go Relay adapter 使用；不在 SDK 与平台各维护一份会话逻辑。
+
+- SDK `src/session/` 定义 API/SSE/effects/drafts 消费侧端口、会话生命周期、事件投影及 React 订阅。
+- `src/components/` 提供受控 Composer、Transcript 与 AgentRequestCard；宿主提供文案、Markdown/工具渲染及业务刷新。
+- `src/relay-session-api.ts` 只访问应用同源会话中继，使用应用 cookie；禁止浏览器持有应用密钥或平台用户凭证。
+- SDK 仅允许依赖 React 和包内代码，不反向导入 UI 宿主、Router、Slot、服务 biz 或 DAL。由包内 `dep-check` 检查生产 import / export / 动态加载。
+- `ui_platform` 遵循现有 L0/L1/L2/L3 依赖：L2 提供平台 API adapter 和标签适配，L3 组合身份、Workspace、URL 与 Slot；身份/Workspace 切换销毁旧运行实例。
+- UI SDK 的生成物不手工维护，当前为仓库内 TypeScript source 包；发布策略另行版本化，不将本地构建视为已发布。
+
 ### Hertz Base
 
 ```text

@@ -1,24 +1,15 @@
+import { Composer, Transcript } from "@media/platform-ui-sdk";
 import {
   Bot,
   ChevronDown,
   MessageSquare,
   Plus,
   Search,
-  Send,
   Settings,
   Sparkles,
-  Square,
   Users,
 } from "lucide-react";
-import {
-  createContext,
-  type FormEvent,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
@@ -29,26 +20,12 @@ import {
 } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { AgentRequestCard } from "@/domains/chat/components/agent-request-card";
-import { MessageBubble } from "@/domains/chat/components/message-bubble";
-import {
-  createClientId,
-  createSession,
-  interruptTurn,
-  itemText,
-  listAgentRequests,
-  listMessages,
-  listSessions,
-  resolveAgentRequest,
-  resumeSession,
-  runTurn,
-  subscribeSessionEvents,
-} from "@/domains/chat/lib/chat-client";
+import { useSessionRuntime } from "@/domains/chat/hooks/use-session-runtime";
 import { isSessionCompatible } from "@/domains/chat/lib/session-compatibility";
 import type {
   AgentRequest,
   ChatMessage,
   ChatSession,
-  UniversalEvent,
 } from "@/domains/chat/types";
 import { WorkspaceFormDialog } from "@/domains/workspace/components/workspace-form-dialog";
 import { listWorkspaces } from "@/domains/workspace/lib/workspace-client";
@@ -82,7 +59,9 @@ interface WorkspaceRuntime {
   setError(value: string): void;
   selectSession(id: string): Promise<void>;
   addSession(): Promise<void>;
-  send(text: string): Promise<void>;
+  send(text: string): Promise<boolean>;
+  draft: string;
+  setDraft(value: string): void;
   interrupt(): Promise<void>;
   requests: AgentRequest[];
   resolveRequest(
@@ -190,28 +169,16 @@ function ChatApp() {
     interrupt,
     requests,
     resolveRequest,
+    draft: input,
+    setDraft: setInput,
   } = useRuntime();
   const activeSession = sessions.find((session) => session.id === sessionId);
   const compatible = isSessionCompatible(activeSession, workspace);
   const activeAgentType = activeSession?.agent_type ?? workspace.agent_type;
-  const [input, setInput] = useState("");
   const bottom = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (messages.length) bottom.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const text = input.trim();
-    if (
-      !text ||
-      !sessionId ||
-      streaming ||
-      activeSession?.runtime_status === "paused"
-    )
-      return;
-    setInput("");
-    await send(text);
-  }
   return (
     <div className="flex min-h-0 flex-1 flex-col px-4 pb-4">
       <HeaderPortal>
@@ -261,9 +228,21 @@ function ChatApp() {
             </p>
           </div>
         )}
-        {messages.map((message) => (
-          <MessageBubble key={message.id} message={message} />
-        ))}
+        <Transcript
+          messages={messages}
+          statusLabels={{
+            in_progress: t("chatSession.running"),
+            completed: t("chatSession.completed"),
+            failed: t("chatSession.failed"),
+          }}
+          labels={{
+            user: t("chatSession.user"),
+            assistant: t("chatSession.assistant"),
+            tool: t("chatSession.tool"),
+            toolCall: t("chatSession.toolCall"),
+            toolResult: t("chatSession.toolResult"),
+          }}
+        />
         <div ref={bottom} />
       </section>
       {compatible &&
@@ -342,46 +321,22 @@ function ChatApp() {
           </Button>
         </div>
       ) : (
-        <form
-          onSubmit={submit}
-          className="flex items-end gap-2 rounded-2xl border bg-white p-2 shadow-lg shadow-slate-200/60"
-        >
-          <textarea
-            aria-label={`Message ${agentTypeLabel(activeAgentType as Workspace["agent_type"])}`}
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }}
-            placeholder={`Message ${agentTypeLabel(activeAgentType as Workspace["agent_type"])}…`}
-            rows={1}
-            className="max-h-40 min-h-11 flex-1 resize-none bg-transparent px-3 py-2.5 text-sm outline-none"
-          />
-          {streaming ? (
-            <Button
-              type="button"
-              size="icon"
-              variant="destructive"
-              disabled={interrupting || !sessionId}
-              aria-label={interrupting ? "Stopping agent" : "Stop agent"}
-              onClick={() => void interrupt()}
-            >
-              <Square size={15} fill="currentColor" />
-            </Button>
-          ) : (
-            <Button
-              type="submit"
-              size="icon"
-              disabled={!input.trim() || !sessionId}
-              aria-label="Send message"
-            >
-              <Send size={17} />
-            </Button>
-          )}
-        </form>
+        <Composer
+          value={input}
+          onChange={setInput}
+          onSubmit={send}
+          onInterrupt={interrupt}
+          disabled={!sessionId || loading}
+          running={streaming}
+          interrupting={interrupting}
+          labels={{
+            input: `Message ${agentTypeLabel(activeAgentType as Workspace["agent_type"])}`,
+            placeholder: t("chatSession.placeholder"),
+            send: t("chatSession.send"),
+            stop: t("chatSession.stop"),
+            stopping: t("chatSession.stopping"),
+          }}
+        />
       )}
     </div>
   );
@@ -589,20 +544,6 @@ function Menubar({
   );
 }
 
-function seedCompletedItems(
-  history: ChatMessage[],
-  target: Map<string, string>,
-) {
-  for (const message of history) {
-    try {
-      const content = JSON.parse(message.content_json) as { item_id?: string };
-      if (content.item_id) target.set(content.item_id, message.id);
-    } catch {
-      // User messages and legacy plain text have no runtime item id.
-    }
-  }
-}
-
 export function ChatPage({
   settingsPage = false,
   initialSettings,
@@ -626,446 +567,124 @@ export function ChatPage({
   queryNavigation.current = setSearchParams;
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
-  const [sessions, setSessions] = useState<ChatSession[]>([]);
-  const [sessionId, setSessionId] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [historyReadySessionId, setHistoryReadySessionId] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [creatingSession, setCreatingSession] = useState(false);
-  const creatingSessionRef = useRef(false);
-  const currentWorkspaceRef = useRef(workspaceId);
-  currentWorkspaceRef.current = workspaceId;
-  const [streaming, setStreaming] = useState(false);
-  const [interrupting, setInterrupting] = useState(false);
-  const [resuming, setResuming] = useState(false);
-  const resumeOperation = useRef<{ session: string; id: string } | null>(null);
-  const [requests, setRequests] = useState<AgentRequest[]>([]);
-  const [error, setError] = useState("");
+  const { runtime: conversation, state: conversationState } = useSessionRuntime(
+    workspaceId,
+    user?.id ?? "",
+  );
+  const {
+    sessions,
+    sessionId,
+    messages,
+    loading,
+    creatingSession,
+    streaming,
+    interrupting,
+    resuming,
+    requests,
+  } = conversationState;
+  const [pageError, setPageError] = useState("");
+  const error =
+    pageError ||
+    conversationState.error ||
+    (conversationState.errorClass &&
+    sessions.find((s) => s.id === sessionId)?.runtime_status === "paused"
+      ? t(
+          conversationState.errorClass === "model_authentication_required"
+            ? "chatRecovery.authentication"
+            : "chatRecovery.failed",
+        )
+      : "");
+  const setError = (value: string) => {
+    setPageError(value);
+    conversation.setError(value);
+  };
   const [dialog, setDialog] = useState<"create" | "edit" | null>(null);
   const [settingsIntent, setSettingsIntent] = useState<{
     workspaceId: string;
     nonce: number;
   } | null>(null);
-  const requestVersion = useRef(0);
-  const activeSessionId = useRef("");
-  const itemMessageIds = useRef(new Map<string, string>());
-  const itemTexts = useRef(new Map<string, string>());
-  const eventCursors = useRef(new Map<string, number>());
+  const loadTarget = useRef<typeof conversation | null>(null);
   const workspace = workspaces.find((item) => item.id === workspaceId) ?? null;
   const workspaceExists = workspaces.some((item) => item.id === workspaceId);
   useEffect(() => {
+    let active = true;
+    setWorkspaces([]);
+    setWorkspacesLoaded(false);
+    setPageError("");
+    if (!user?.id) return;
     listWorkspaces()
-      .then(setWorkspaces)
-      .catch((cause: Error) => setError(cause.message))
-      .finally(() => setWorkspacesLoaded(true));
-  }, []);
+      .then((values) => {
+        if (active) setWorkspaces(values);
+      })
+      .catch((cause: Error) => {
+        if (active) setPageError(cause.message);
+      })
+      .finally(() => {
+        if (active) setWorkspacesLoaded(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
   useEffect(() => {
-    if (!workspaceId) {
-      setSessions([]);
-      activeSessionId.current = "";
-      setSessionId("");
-      setHistoryReadySessionId("");
-      setMessages([]);
-      setRequests([]);
-      setStreaming(false);
-      setInterrupting(false);
-      return;
-    }
-    if (!workspacesLoaded) return;
+    if (!workspaceId || !workspacesLoaded) return;
     if (!workspaceExists) {
       navigate("/", { replace: true });
       return;
     }
-    const version = ++requestVersion.current;
-    setLoading(true);
-    setMessages([]);
-    setRequests([]);
-    setHistoryReadySessionId("");
-    setStreaming(false);
-    setInterrupting(false);
-    setError("");
-    listSessions(workspaceId)
-      .then(async (values) => {
-        if (version !== requestVersion.current) return;
-        setSessions(values);
-        const selected =
-          values.find((item) => item.id === requestedSessionId) ?? values[0];
-        activeSessionId.current = selected?.id ?? "";
-        setSessionId(selected?.id ?? "");
-        setStreaming(selected?.chat_status === "agent");
-        if (selected) {
-          if (requestedSessionId !== selected.id)
-            queryNavigation.current(
-              (current) => {
-                const next = new URLSearchParams(current);
-                next.set("session", selected.id);
-                return next;
-              },
-              { replace: true },
-            );
-          const history = await listMessages(selected.id);
-          if (version === requestVersion.current) {
-            seedCompletedItems(history, itemMessageIds.current);
-            setMessages(history);
-            setHistoryReadySessionId(selected.id);
-            const pending = await listAgentRequests(selected.id);
-            if (version === requestVersion.current) setRequests(pending);
-          }
-        } else {
-          setRequests([]);
-          queryNavigation.current(
-            (current) => {
-              if (!current.has("session")) return current;
-              const next = new URLSearchParams(current);
-              next.delete("session");
-              return next;
-            },
-            { replace: true },
-          );
-        }
-      })
-      .catch((cause: Error) => {
-        if (version === requestVersion.current) setError(cause.message);
-      })
-      .finally(() => {
-        if (version === requestVersion.current) setLoading(false);
-      });
+    if (loadTarget.current !== conversation) {
+      loadTarget.current = conversation;
+      void conversation.load(requestedSessionId ?? undefined);
+    } else if (
+      requestedSessionId &&
+      requestedSessionId !== conversation.getState().sessionId
+    ) {
+      void conversation.selectSession(requestedSessionId, false);
+    }
   }, [
+    conversation,
     workspaceId,
-    workspaceExists,
     workspacesLoaded,
-    navigate,
+    workspaceExists,
     requestedSessionId,
+    navigate,
   ]);
-
-  const selectSession = useCallback(
-    async (nextId: string) => {
-      const version = ++requestVersion.current;
-      activeSessionId.current = nextId;
-      setSessionId(nextId);
-      setStreaming(
-        sessions.find((session) => session.id === nextId)?.chat_status ===
-          "agent",
-      );
-      setInterrupting(false);
-      setRequests([]);
-      setSearchParams(
-        (current) => {
-          const next = new URLSearchParams(current);
-          next.set("session", nextId);
-          return next;
-        },
-        { replace: true },
-      );
-      const values = await listMessages(nextId);
-      if (version === requestVersion.current) {
-        itemMessageIds.current.clear();
-        itemTexts.current.clear();
-        seedCompletedItems(values, itemMessageIds.current);
-        setMessages(values);
-        setHistoryReadySessionId(nextId);
-        const pending = await listAgentRequests(nextId);
-        if (version === requestVersion.current) setRequests(pending);
-      }
-    },
-    [sessions, setSearchParams],
-  );
-  async function addSession() {
-    if (!workspaceId || creatingSessionRef.current) return;
-    creatingSessionRef.current = true;
-    setCreatingSession(true);
-    const requestedWorkspace = workspaceId;
-    setError("");
-    try {
-      const value = await createSession(
-        workspaceId,
-        `Session ${sessions.length + 1}`,
-      );
-      if (currentWorkspaceRef.current !== requestedWorkspace) return;
-      setSessions((current) => [
-        value,
-        ...current.filter((session) => session.id !== value.id),
-      ]);
-      await selectSession(value.id);
-    } catch (cause) {
-      if (currentWorkspaceRef.current === requestedWorkspace) {
-        setError(
-          cause instanceof Error ? cause.message : "Session creation failed",
-        );
-      }
-    } finally {
-      creatingSessionRef.current = false;
-      setCreatingSession(false);
-    }
-  }
-
-  const applyEvent = useCallback(
-    (targetSession: string, event: UniversalEvent) => {
-      if (targetSession !== activeSessionId.current) return;
-      if (event.type === "session.started") {
-        setStreaming(true);
-        setSessions((current) =>
-          current.map((session) =>
-            session.id === targetSession
-              ? { ...session, chat_status: "agent" }
-              : session,
-          ),
-        );
-        void listMessages(targetSession).then((history) => {
-          if (targetSession !== activeSessionId.current) return;
-          seedCompletedItems(history, itemMessageIds.current);
-          setMessages(history);
-        });
-      }
-      if (
-        event.type === "agent.requested" ||
-        event.type === "agent.request.resolved"
-      ) {
-        void listAgentRequests(targetSession).then((values) => {
-          if (targetSession === activeSessionId.current) setRequests(values);
-        });
-      }
-      if (event.type === "error") {
-        setError(event.message ?? "Agent failed");
-        setStreaming(false);
-        setInterrupting(false);
-      }
-      if (event.type === "turn.failed" || event.type === "turn.interrupted") {
-        void listSessions(workspaceId)
-          .then((values) => {
-            if (targetSession !== activeSessionId.current) return;
-            setSessions(values);
-            if (
-              values.find((s) => s.id === targetSession)?.runtime_status ===
-              "paused"
-            ) {
-              setStreaming(false);
-              setInterrupting(false);
-              setError(
-                event.error_class === "model_authentication_required"
-                  ? t("chatRecovery.authentication")
-                  : t("chatRecovery.failed"),
-              );
-            }
-          })
-          .catch(() => {});
-      }
-      const delta = event.delta?.text;
-      if (event.type === "item.delta" && delta) {
-        const itemId = event.item_id ?? "assistant-current";
-        const messageId =
-          itemMessageIds.current.get(itemId) ?? createClientId();
-        itemMessageIds.current.set(itemId, messageId);
-        const nextText = (itemTexts.current.get(itemId) ?? "") + delta;
-        itemTexts.current.set(itemId, nextText);
-        const assistant: ChatMessage = {
-          id: messageId,
-          turn_id: "streaming",
-          role: "assistant",
-          content_json: JSON.stringify([{ type: "text", text: nextText }]),
-          sequence: Date.now(),
-          created_at: Date.now(),
-        };
-        setMessages((current) =>
-          current.some((message) => message.id === messageId)
-            ? current.map((message) =>
-                message.id === messageId ? assistant : message,
-              )
-            : [...current, assistant],
-        );
-      }
-      if (event.type === "item.completed" && event.item) {
-        const text = itemText(event.item);
-        if (text) {
-          const itemId =
-            event.item.item_id ?? event.item_id ?? createClientId();
-          const messageId =
-            itemMessageIds.current.get(itemId) ?? createClientId();
-          itemMessageIds.current.set(itemId, messageId);
-          const complete: ChatMessage = {
-            id: messageId,
-            turn_id: "streaming",
-            role: String(event.item.role).toLowerCase().includes("tool")
-              ? "tool"
-              : "assistant",
-            content_json: JSON.stringify(event.item),
-            sequence: Date.now(),
-            created_at: Date.now(),
-          };
-          setMessages((current) =>
-            current.some((message) => message.id === messageId)
-              ? current.map((message) =>
-                  message.id === messageId ? complete : message,
-                )
-              : [...current, complete],
-          );
-        }
-      }
-      if (event.type === "session.ended") {
-        setStreaming(false);
-        setInterrupting(false);
-        setSessions((current) =>
-          current.map((session) =>
-            session.id === targetSession
-              ? { ...session, chat_status: "human" }
-              : session,
-          ),
-        );
-        void listMessages(targetSession).then((history) => {
-          if (targetSession !== activeSessionId.current) return;
-          seedCompletedItems(history, itemMessageIds.current);
-          setMessages(history);
-        });
-      }
-    },
-    [workspaceId, t],
-  );
-
   useEffect(() => {
-    if (!sessionId || historyReadySessionId !== sessionId) return;
-    const controller = new AbortController();
-    let stopped = false;
-    const subscribe = async () => {
-      while (!stopped) {
-        const after = eventCursors.current.get(sessionId) ?? 0;
-        try {
-          const cursor = await subscribeSessionEvents(
-            sessionId,
-            after,
-            controller.signal,
-            (event, sequence) => {
-              eventCursors.current.set(sessionId, sequence);
-              applyEvent(sessionId, event);
-            },
-          );
-          eventCursors.current.set(sessionId, cursor);
-        } catch (cause) {
-          if (controller.signal.aborted) return;
-          setError(
-            cause instanceof Error
-              ? cause.message
-              : "Event subscription failed",
-          );
-        }
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-    };
-    void subscribe();
-    return () => {
-      stopped = true;
-      controller.abort();
-    };
-  }, [applyEvent, historyReadySessionId, sessionId]);
-
-  async function send(text: string) {
-    const targetSession = activeSessionId.current;
-    if (!targetSession || streaming) return;
-    setError("");
-    setStreaming(true);
-    setInterrupting(false);
-    setSessions((current) =>
-      current.map((session) =>
-        session.id === targetSession
-          ? { ...session, chat_status: "agent" }
-          : session,
-      ),
+    if (!sessionId || loading) return;
+    queryNavigation.current(
+      (current) => {
+        if (current.get("session") === sessionId) return current;
+        const next = new URLSearchParams(current);
+        next.set("session", sessionId);
+        return next;
+      },
+      { replace: true },
     );
-    const user: ChatMessage = {
-      id: createClientId(),
-      turn_id: "pending",
-      role: "user",
-      content_json: JSON.stringify([{ type: "text", text }]),
-      sequence: Date.now(),
-      created_at: Date.now(),
-    };
-    itemMessageIds.current.clear();
-    itemTexts.current.clear();
-    setMessages((current) => [...current, user]);
-    try {
-      await runTurn(targetSession, text);
-    } catch (cause) {
-      if (targetSession === activeSessionId.current) {
-        setMessages((current) => current.filter((m) => m.id !== user.id));
-        setError(cause instanceof Error ? cause.message : "Chat failed");
-        setStreaming(false);
-        setSessions((current) =>
-          current.map((session) =>
-            session.id === targetSession
-              ? { ...session, chat_status: "human" }
-              : session,
-          ),
-        );
-      }
-    }
-  }
-  async function resume() {
-    const target = activeSessionId.current;
-    const selected = sessions.find((s) => s.id === target);
-    if (
-      !selected?.execution_epoch ||
-      selected.runtime_status !== "paused" ||
-      resuming
-    )
-      return;
-    if (resumeOperation.current?.session !== target)
-      resumeOperation.current = { session: target, id: createClientId() };
-    setResuming(true);
-    try {
-      await resumeSession(
-        target,
-        selected.execution_epoch,
-        resumeOperation.current.id,
-      );
-      const current = await listSessions(workspaceId);
-      if (target === activeSessionId.current) {
-        setSessions(current);
-        setError("");
-      }
-      resumeOperation.current = null;
-    } catch (cause) {
-      if (target === activeSessionId.current)
-        setError(
-          cause instanceof Error
-            ? cause.message
-            : t("chatRecovery.resumeFailed"),
-        );
-    } finally {
-      setResuming(false);
-    }
-  }
-  async function interrupt() {
-    const targetSession = activeSessionId.current;
-    if (!targetSession || !streaming || interrupting) return;
-    setError("");
-    setInterrupting(true);
-    try {
-      await interruptTurn(targetSession);
-    } catch (cause) {
-      if (targetSession === activeSessionId.current) {
-        setInterrupting(false);
-        setError(cause instanceof Error ? cause.message : "Stop failed");
-      }
-    }
-  }
-  async function resolveRequest(
-    request: AgentRequest,
-    response: Record<string, unknown>,
-  ) {
-    const targetSession = activeSessionId.current;
-    const resolved = await resolveAgentRequest(
-      targetSession,
-      request.turn_id,
-      request.request_id,
-      response,
+  }, [sessionId, loading]);
+  const selectSession = async (id: string) => {
+    setSearchParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set("session", id);
+        return next;
+      },
+      { replace: true },
     );
-    if (targetSession === activeSessionId.current) {
-      setRequests((current) =>
-        current.map((item) =>
-          item.request_id === resolved.request_id ? resolved : item,
-        ),
-      );
-    }
-  }
+    await conversation.selectSession(id);
+  };
+  const addSession = async () => {
+    await conversation.addSession();
+  };
+  const send = async (text: string) => {
+    const selected = conversation.getState().sessionId;
+    const ok = await conversation.send(text);
+    if (ok && conversation.getDraft(selected) === text)
+      conversation.setDraft("", selected);
+    return ok;
+  };
+  const interrupt = conversation.interrupt;
+  const resume = conversation.resume;
+  const resolveRequest = conversation.resolveRequest;
   async function saved(value: Workspace) {
     const previous = workspaces.find((item) => item.id === value.id);
     setWorkspaces((current) =>
@@ -1082,33 +701,14 @@ export function ChatPage({
       previous.configuration_version !== value.configuration_version
     ) {
       setError("");
-      try {
-        const created = await createSession(
-          value.id,
-          `Session ${sessions.length + 1}`,
-        );
-        setSessions((current) => [
-          created,
-          ...current.filter((session) => session.id !== created.id),
-        ]);
-        await selectSession(created.id);
-      } catch {
-        try {
-          const current = await listSessions(value.id);
-          setSessions(current);
-          const compatibleSession = current.find((session) =>
-            isSessionCompatible(session, value),
-          );
-          if (compatibleSession) {
-            await selectSession(compatibleSession.id);
-            return;
-          }
-        } catch {
-          // The actionable error below covers both recovery failures.
-        }
-        setError(
-          "Agent configuration was saved, but a new session could not be started. Start a new session to continue.",
-        );
+      const created = await conversation.addSession();
+      if (!created) {
+        await conversation.syncRemoteTurn();
+        const compatible = conversation
+          .getState()
+          .sessions.find((session) => isSessionCompatible(session, value));
+        if (compatible) await selectSession(compatible.id);
+        else setError(t("chatSession.configurationSaved"));
       }
     }
   }
@@ -1142,6 +742,8 @@ export function ChatPage({
         selectSession,
         addSession,
         send,
+        draft: conversation.getDraft(),
+        setDraft: conversation.setDraft,
         interrupt,
         requests,
         resolveRequest,

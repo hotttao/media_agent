@@ -299,5 +299,20 @@
 		"failed": "请求失败，请刷新后重试。",
 		"unknown": "未收到完整签发回执。请查看下方列表，撤销无法取得明文的 Token 后再新建；不会自动重试签发。",
 		"futureExpiry": "请选择未来的有效期。"
+	},
+	"chatSession": {
+		"user": "用户",
+		"assistant": "助手",
+		"tool": "工具",
+		"toolCall": "工具调用",
+		"toolResult": "工具结果",
+		"placeholder": "输入消息…",
+		"send": "发送消息",
+		"stop": "停止 Agent",
+		"stopping": "正在停止 Agent",
+		"configurationSaved": "Agent 配置已保存，但新会话未能启动，请创建新会话以继续。",
+		"running": "进行中",
+		"completed": "已完成",
+		"failed": "失败"
 	}
 }

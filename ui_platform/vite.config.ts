@@ -50,8 +50,10 @@ export default defineConfig({
     },
   },
   resolve: {
+    dedupe:["react","react-dom"],
     alias: {
       "@": resolve(__dirname, "./src"),
+      "@media/platform-ui-sdk": resolve(__dirname,"../packages/platform-ui-sdk/src/index.ts"),
     },
   },
 });
