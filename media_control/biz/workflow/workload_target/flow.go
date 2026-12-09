@@ -22,6 +22,8 @@ type Profile struct {
 	Port               int32
 }
 type Policy struct {
+	AFS                                                                                                       *contract.AFS
+	AFSEnvironmentID                                                                                          string
 	SharedSecret, StorageClass, StorageSize, GatewayURL, Driver, Namespace, SessionExchange, MetadataExchange string
 	Profiles                                                                                                  map[string]Profile
 }
@@ -98,6 +100,9 @@ func (f *Flow) Ensure(ctx context.Context, ws, user string) (*d.WorkloadTarget, 
 		replicas = 0
 	}
 	spec := contract.Spec{SessionExchange: f.Policy.SessionExchange, MetadataExchange: f.Policy.MetadataExchange, Driver: f.Policy.Driver, Namespace: f.Policy.Namespace, WorkspaceID: ws, AgentConfigID: configured.AgentConfiguration.ID, EnvironmentID: placement.EnvironmentID, AgentType: configured.AgentType, Image: profile.Image, Port: profile.Port, CPU: profile.CPU, Memory: profile.Memory, StorageClass: f.Policy.StorageClass, StorageSize: f.Policy.StorageSize, GatewayURL: f.Policy.GatewayURL, IdentitySecret: n + "-identity", SharedSecret: f.Policy.SharedSecret, ClaimName: n + "-workspace", Replicas: replicas}
+	if f.Policy.AFS != nil && f.Policy.AFSEnvironmentID == placement.EnvironmentID {
+		spec.AFS = f.Policy.AFS
+	}
 	if spec.Validate() != nil {
 		return nil, ErrInvalid
 	}

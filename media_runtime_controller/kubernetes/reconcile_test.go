@@ -144,3 +144,49 @@ func TestBoundPVRetainsAndRejectsWrongClaim(t *testing.T) {
 		t.Fatal("modified foreign bound PV")
 	}
 }
+
+func TestAFSUsesSeparateSharedBackendAndLeavesAgentUnprivileged(t *testing.T) {
+	ctx := context.Background()
+	cr, s := fixture()
+	s.AFS = &contract.AFS{Image: "afs:test", ControllerAddress: "afs-controller:9100", StorageClaim: "afs-shared", Port: 9101}
+	cr.Object["spec"] = s.Object()
+	backend := &core.PersistentVolumeClaim{ObjectMeta: metav1.ObjectMeta{Name: "afs-shared", Namespace: s.Namespace}, Spec: core.PersistentVolumeClaimSpec{AccessModes: []core.PersistentVolumeAccessMode{core.ReadWriteMany}}}
+	api := fake.NewClientset(backend)
+	r := Reconciler{API: api, Policy: Policy{Namespace: s.Namespace, SharedSecret: s.SharedSecret, Images: map[string]string{"codex": s.Image}, AFSImage: s.AFS.Image, AFSStorageClaim: s.AFS.StorageClaim, AFSControllerAddress: s.AFS.ControllerAddress}}
+	if e := r.Reconcile(ctx, cr); e != nil {
+		t.Fatal(e)
+	}
+	sts, e := api.AppsV1().StatefulSets(s.Namespace).Get(ctx, cr.GetName(), metav1.GetOptions{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	pod := sts.Spec.Template.Spec
+	if len(pod.Containers) != 2 {
+		t.Fatal("missing sidecar")
+	}
+	if pod.Containers[0].SecurityContext.Privileged != nil && *pod.Containers[0].SecurityContext.Privileged {
+		t.Fatal("Agent acquired privileged access")
+	}
+	if pod.Containers[1].Command[0] != "afs-sidecar" || !*pod.Containers[1].SecurityContext.Privileged {
+		t.Fatal("wrong provider runtime")
+	}
+	received := false
+	for _, mount := range pod.Containers[0].VolumeMounts {
+		if mount.MountPath == "/data/afs" {
+			t.Fatal("Agent can bypass directory grants")
+		}
+		if mount.MountPath == "/mnt/afs" {
+			received = mount.MountPropagation != nil && *mount.MountPropagation == core.MountPropagationHostToContainer
+		}
+	}
+	if !received {
+		t.Fatal("FUSE submounts do not propagate to Agent")
+	}
+	if _, e = api.CoreV1().ConfigMaps(s.Namespace).Get(ctx, cr.GetName()+"-afs", metav1.GetOptions{}); e != nil {
+		t.Fatal(e)
+	}
+	r.Policy.AFSImage = "other-image"
+	if e = r.Reconcile(ctx, cr); !errors.Is(e, contract.ErrInvalid) {
+		t.Fatal("unapproved privileged image admitted", e)
+	}
+}

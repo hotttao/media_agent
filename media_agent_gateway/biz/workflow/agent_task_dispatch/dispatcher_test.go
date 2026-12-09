@@ -272,3 +272,29 @@ func TestRelayRecordsFailureAndMarksSuccessfulDelivery(t *testing.T) {
 		t.Fatalf("error=%v delivered=%v", err, outbox.delivered)
 	}
 }
+
+func (f *fakeTasks) ListUnsubmitted(_ context.Context, before time.Time, _ int) ([]taskdomain.Task, error) {
+	if f.task != nil && f.task.TurnID == "" && f.task.UpdatedAt.Before(before) && (f.task.Status == taskdomain.StatusQueued || f.task.Status == taskdomain.StatusRetryWait) {
+		return []taskdomain.Task{*f.task}, nil
+	}
+	return nil, nil
+}
+func TestPausedSubmissionIsRecoverableWithTheSameKey(t *testing.T) {
+	d, tasks, _, runtime := fixture(taskdomain.StatusQueued)
+	runtime.submitErr = &client.APIError{StatusCode: 423, Status: "Locked"}
+	if e := d.Process(context.Background(), "agent_task.dispatch", tasks.task.ID); e == nil {
+		t.Fatal("expected transient pause")
+	}
+	if tasks.task.Status != taskdomain.StatusRetryWait {
+		t.Fatal("paused input became terminal", tasks.task.Status)
+	}
+	originalKey := runtime.submit.IdempotencyKey
+	tasks.task.UpdatedAt = time.Now().Add(-time.Minute)
+	runtime.submitErr = nil
+	if e := d.Reconcile(context.Background(), 100); e != nil {
+		t.Fatal(e)
+	}
+	if tasks.task.Status != taskdomain.StatusWaitingTurn || runtime.submit.IdempotencyKey != originalKey {
+		t.Fatal("recovery changed execution identity", tasks.task)
+	}
+}

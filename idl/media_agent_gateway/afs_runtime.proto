@@ -1,0 +1,22 @@
+syntax="proto3";
+package media_agent_gateway.afs_runtime;
+import "api.proto";
+import "google/api/annotations.proto";
+option go_package="media_agent_gateway/afs_runtime";
+message ApplyMountRequest {
+ string mount_id=1[(api.path)="mount_id"];
+ int64 desired_revision=2[(api.body)="desired_revision"];
+ string replica_id=3[(api.body)="replica_id"];
+ string incarnation_id=4[(api.body)="incarnation_id"];
+ string acting_user_id=5[(api.body)="acting_user_id"];
+}
+message ApplyMountResponse {
+ string mount_id=1; int64 desired_revision=2; string replica_id=3; string incarnation_id=4; string state=5;
+}
+message InstancesRequest {string workspace_id=1[(api.query)="workspace_id"];}
+message RuntimeInstance {string workspace_id=1;string agent_config_id=2;string replica_id=3;string incarnation_id=4;string admission=5;}
+message InstancesResponse {repeated RuntimeInstance instances=1;bool membership_complete=2;}
+service AfsRuntimeService {
+ rpc ListInstances(InstancesRequest) returns (InstancesResponse) {option(api.get)="/internal/afs/instances";option(google.api.http)={get:"/internal/afs/instances"};}
+ rpc ApplyMount(ApplyMountRequest) returns (ApplyMountResponse) {option(api.post)="/internal/afs/mounts/:mount_id/apply";option(google.api.http)={post:"/internal/afs/mounts/{mount_id}/apply" body:"*"};}
+}

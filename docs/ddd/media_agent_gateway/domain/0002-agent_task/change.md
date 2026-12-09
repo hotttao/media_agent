@@ -20,3 +20,7 @@
 - running/waiting_turn 取消先提交 Task cancelled 与 cancel Outbox，再由可重试 River Job 中断关联 Turn。
 - 取消与 SubmitTurn 竞态时，Worker 仍把 Agent 已接受的 turn_id 附加到 cancelled Task 并立即中断，避免产生未跟踪 Turn。
 - Worker 通过 Control 内部服务令牌和明确 acting user ID 读取 Runtime Context，不持久化或重放用户 Cookie、Session Token 与 Provider API Key。
+
+## 2026-12-06 核心机制迁移目标（待 review）
+
+明确调用、结果交付、审批通知和反思复用 AgentTask，不新增另一套执行队列。目标增加确定 TaskSettled Outbox 和输入接收凭证适配，现有仅 turn_id 的派发契约仍需扩展，不能宣称现有实现已覆盖。 本次仅更新设计，未执行代码或数据迁移。

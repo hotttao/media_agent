@@ -43,7 +43,7 @@ func main() {
 	if e != nil {
 		log.Fatal("Kubernetes dynamic client unavailable")
 	}
-	reconciler := controller.Reconciler{API: api, Policy: controller.Policy{Namespace: namespace, SharedSecret: os.Getenv("RUNTIME_SHARED_SECRET"), ServiceAccount: "media-agent-runtime", Images: images}}
+	reconciler := controller.Reconciler{API: api, Policy: controller.Policy{AFSImage: os.Getenv("RUNTIME_AFS_IMAGE"), AFSStorageClaim: os.Getenv("RUNTIME_AFS_STORAGE_CLAIM"), AFSControllerAddress: os.Getenv("RUNTIME_AFS_CONTROLLER_ADDRESS"), Namespace: namespace, SharedSecret: os.Getenv("RUNTIME_SHARED_SECRET"), ServiceAccount: "media-agent-runtime", Images: images}}
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	reconciler.Run(ctx, dyn)

@@ -23,6 +23,7 @@ BIZ_PROTOS := $(shell find idl -type f -name '*.proto' \
 		-not -path 'idl/google/*' \
 		-not -path 'idl/openapiv3/*' \
 		-not -path 'idl/config/*' \
+		-not -path 'idl/external/*' \
 		-not -name 'api.proto' \
 		| sed 's|^idl/||')
 
@@ -90,3 +91,9 @@ swagger-ui-fetch:
 	@sed -i 's#url: "https://petstore.swagger.io/v2/swagger.json"#url: "/openapi.yaml"#' \
 		$(CURDIR)/$(SWAGGER_UI_DIST)/swagger-initializer.js
 	@echo ">> swagger-ui-dist $(SWAGGER_UI_VERSION) -> $(SWAGGER_UI_DIST)/"
+
+.PHONY: pb-afs
+# External AFS is gRPC, not a Hertz HTTP service.
+pb-afs:
+	protoc --proto_path=idl --go_out=. --go_opt=module=media_agent \
+		--go-grpc_out=. --go-grpc_opt=module=media_agent external/afs/afs.proto

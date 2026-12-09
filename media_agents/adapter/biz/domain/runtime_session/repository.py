@@ -42,7 +42,9 @@ class RuntimeSessionRepository(Protocol):
         self, session_id: str, after_sequence: int, limit: int
     ) -> list[UniversalEvent]: ...
 
-    async def list_messages(self, session_id: str, limit: int) -> list[Message]: ...
+    async def list_messages(
+        self, session_id: str, limit: int, *, turn_id: str | None = None, after_sequence: int = 0
+    ) -> list[Message]: ...
 
     async def add_agent_request(
         self, session: RuntimeSession, request: AgentRequest, event: UniversalEvent

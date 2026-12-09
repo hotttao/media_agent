@@ -2,6 +2,7 @@ package agent_task
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -293,4 +294,47 @@ func value(v *string) string {
 		return ""
 	}
 	return *v
+}
+
+func (r *Repository) ListUnsubmitted(ctx context.Context, before time.Time, limit int) ([]domain.Task, error) {
+	if limit < 1 || limit > 1000 {
+		limit = 100
+	}
+	var rows []model.AgentTask
+	e := dal.FromContext(ctx, r.db).Where("turn_id IS NULL AND status IN ? AND updated_at < ?", []string{"queued", "running", "retry_wait"}, before).Order("updated_at,id").Limit(limit).Find(&rows).Error
+	if e != nil {
+		return nil, e
+	}
+	out := make([]domain.Task, 0, len(rows))
+	for _, v := range rows {
+		out = append(out, *toDomain(v))
+	}
+	return out, nil
+}
+
+func (r *Repository) ListUnconfirmedCancellations(ctx context.Context, before time.Time, limit int) ([]domain.Task, error) {
+	if limit < 1 || limit > 1000 {
+		limit = 100
+	}
+	var rows []model.AgentTask
+	e := dal.FromContext(ctx, r.db).Where("status=? AND result_ref IS NULL AND updated_at < ?", domain.StatusCancelled, before).Order("updated_at,id").Limit(limit).Find(&rows).Error
+	if e != nil {
+		return nil, e
+	}
+	out := make([]domain.Task, 0, len(rows))
+	for _, v := range rows {
+		out = append(out, *toDomain(v))
+	}
+	return out, nil
+}
+func (r *Repository) RecordCancellationObservation(ctx context.Context, id, turn string, confirmed bool, now time.Time) error {
+	values := map[string]any{"updated_at": now}
+	if turn != "" {
+		values["turn_id"] = turn
+	}
+	if confirmed {
+		raw, _ := json.Marshal(map[string]any{"turn_id": turn, "cancel_confirmed": true})
+		values["result_ref"] = string(raw)
+	}
+	return dal.FromContext(ctx, r.db).Model(&model.AgentTask{}).Where("id=? AND status=?", id, domain.StatusCancelled).Updates(values).Error
 }

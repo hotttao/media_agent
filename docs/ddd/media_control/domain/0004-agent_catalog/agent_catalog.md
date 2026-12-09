@@ -17,7 +17,7 @@ Agent Catalog 管理 Agent Configuration 可引用的 Prompt、Agent Template、
 ## 边界
 
 ### 做什么
-- 分别维护六类独立聚合及其状态和版本。
+- 维护 Prompt、Agent Template、Skill、Provider、Credential Reference 的独立聚合及其状态和版本；Memory Store 的资源引用保留在目录，完整业务模型归独立 memory_store Domain。
 - Prompt、Skill 归属企业资源库，可被同企业的多个 Workspace 选择使用；不强制归属单个 Workspace。
 - Prompt、Skill 默认 private，可按部门授予 viewer/editor；public 仅允许所属企业内读取，不跨企业公开。
 - 分发 Skill 内容引用与 Provider 能力描述。
@@ -41,7 +41,7 @@ Agent Catalog 管理 Agent Configuration 可引用的 Prompt、Agent Template、
 | 管理资源访问 | 管理 Prompt、Skill 的可见性和部门授权，返回有效资源权限 | 资源所属服务执行最终授权 |
 | 管理 Provider | 维护模型 Provider 描述 | `ProviderService` |
 | 管理凭据引用 | 维护 Secret Manager 引用 | `CredentialReferenceService` |
-| 管理 Memory Store | 维护 Memory Store 与 Workspace 绑定 | `MemoryStoreService` |
+| 管理 Memory Store | 查询配置引用；完整治理、内容及挂接见独立领域 | `MemoryStoreService` |
 
 ## 数据模型
 
@@ -125,20 +125,9 @@ Agent Catalog 管理 Agent Configuration 可引用的 Prompt、Agent Template、
 | created_at | timestamptz | 创建时间 |
 | updated_at | timestamptz | 最后更新时间 |
 
-### `memory_stores`
+### Memory Store 引用
 
-| 字段 | 类型 | 含义 |
-|:---|:---|:---|
-| id | text PK | Memory Store ID |
-| workspace_id | text | 所属 Workspace |
-| name | text | 名称 |
-| store_type | text | 存储实现类型 |
-| configuration | jsonb | 非敏感连接配置 |
-| credential_reference_id | text nullable | 访问凭据引用 |
-| status | text | active/disabled |
-| version | bigint | 配置版本 |
-| created_at | timestamptz | 创建时间 |
-| updated_at | timestamptz | 最后更新时间 |
+Memory Store 保留现有 ID、Workspace 归属和连接配置语义；目录不再重复声明其聚合和表结构。原生文本内容、修订、挂接及整理的唯一目标定义见 [Memory Store](../0011-memory_store/memory_store.md)。已有 external 配置不自动转为原生库或扩大共享权限。
 
 ### UUID 生成规则
 

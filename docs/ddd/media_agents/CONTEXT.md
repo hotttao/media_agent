@@ -79,3 +79,11 @@ _禁用替代词_：Runtime Session Status、Turn Status、User Presence
 **Turn Interrupt（轮次中断）**:
 停止 Runtime Session 当前 running Turn 的软中断命令；它不删除排队 Turn，也不回滚已经发生的工具副作用。
 _禁用替代词_：Session Delete、Rollback、Queue Clear
+
+**Agent Request（执行交互请求）**:
+正在执行的 Agent 向用户发出的权限、确认或输入请求，其回应用于继续对应的执行。
+_禁用替代词_：Change Proposal、Configuration Approval、Agent Call
+
+**Turn Input Provenance（轮次输入来源）**:
+标识一次执行输入来自用户、获授权的调用结果或其他平台触发事实的可信来源，不由提示词内容决定。
+_禁用替代词_：Message Role、Prompt Tag、Caller Header

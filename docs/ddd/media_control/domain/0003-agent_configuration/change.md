@@ -91,3 +91,7 @@ Control 发布记录固定 Gateway 不可变模板引用，正文继续由 Gatew
 创建授权在事务外校验，Workspace、稳定 Agent 配置和初始 none/空选择 Release 在同一事务提交，失败整体回滚；用户不需要先保存空配置。资源升级仍要求显式确认。
 
 2026-10-16：接入Claude Code/Goose，增加固定到配置历史的非秘密模型调用设置，保留Codex登录与旧Session语义。
+
+## 2026-12-06 核心机制迁移目标（待 review）
+
+明确 Memory Store 正文为动态业务数据，配置发布只固定库/指引选择；WorkspaceCommand 选择固定版本。资源变化不自动升级已有 Session，Builder 应用仍遵守显式元数据更新边界。 本次仅更新设计，未执行代码或数据迁移。

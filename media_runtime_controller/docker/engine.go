@@ -147,3 +147,7 @@ func (e *Engine) Start(ctx context.Context, id string) error {
 func (e *Engine) Stop(ctx context.Context, id string) error {
 	return e.call(ctx, "POST", "/containers/"+url.PathEscape(id)+"/stop?t=120", nil, nil)
 }
+
+func (e *Engine) Remove(ctx context.Context, id string) error {
+	return e.call(ctx, "DELETE", "/containers/"+url.PathEscape(id)+"?v=false", nil, nil)
+}

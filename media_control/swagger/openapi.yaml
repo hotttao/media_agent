@@ -462,6 +462,197 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/afs/mounts/{mount_id}/observations:
+        get:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_ListObservations
+            parameters:
+                - name: mount_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ObservationsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/afs/mounts/{mount_id}/unmount:
+        post:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_UnmountDirectory
+            parameters:
+                - name: mount_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UnmountRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MountResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/afs/shares/{binding_id}:
+        get:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_GetDirectory
+            parameters:
+                - name: binding_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/afs/shares/{binding_id}/grants:
+        get:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_ListGrants
+            parameters:
+                - name: binding_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GrantsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_PutGrant
+            parameters:
+                - name: binding_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/GrantRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/GrantResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/afs/shares/{binding_id}/resolve:
+        post:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_ResolveDirectory
+            parameters:
+                - name: binding_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ResolveRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/afs/shares/{binding_id}/revoke:
+        post:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_RevokeDirectory
+            parameters:
+                - name: binding_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RevokeRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/agent-templates:
         get:
             tags:
@@ -3093,6 +3284,136 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/workspaces/{workspace_id}/afs/available:
+        get:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_ListAvailable
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoriesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/workspaces/{workspace_id}/afs/mounts:
+        get:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_ListMounts
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MountsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_MountDirectory
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MountRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MountResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/workspaces/{workspace_id}/afs/shares:
+        get:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_ListDirectories
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoriesResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_ShareDirectory
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ShareRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/DirectoryResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/workspaces/{workspace_id}/agent-metadata:
         get:
             tags:
@@ -3562,6 +3883,34 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/HealthResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /internal/afs/mounts/{mount_id}/plan:
+        get:
+            tags:
+                - AfsSharingService
+            operationId: AfsSharingService_GetMountPlan
+            parameters:
+                - name: mount_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: desired_revision
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/MountPlanResponse'
                 default:
                     description: Default error response
                     content:
@@ -4292,6 +4641,34 @@ components:
                     type: string
                 resource_id:
                     type: string
+        DirectoriesResponse:
+            type: object
+            properties:
+                directories:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/DirectoryResponse'
+        DirectoryResponse:
+            type: object
+            properties:
+                id:
+                    type: string
+                workspace_id:
+                    type: string
+                organization_id:
+                    type: string
+                environment_id:
+                    type: string
+                name:
+                    type: string
+                state:
+                    type: string
+                permission:
+                    type: string
+                version:
+                    type: string
+                error_code:
+                    type: string
         EnsureApplicationAgentRequest:
             type: object
             properties:
@@ -4401,25 +4778,45 @@ components:
                     description: The type of the serialized message.
             additionalProperties: true
             description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
+        GrantRequest:
+            type: object
+            properties:
+                binding_id:
+                    type: string
+                subject_type:
+                    type: string
+                subject_id:
+                    type: string
+                access:
+                    type: string
+                expected_revision:
+                    type: string
+                revoke:
+                    type: boolean
         GrantResponse:
             type: object
             properties:
                 id:
                     type: string
-                environment_id:
-                    type: string
-                subject_id:
+                binding_id:
                     type: string
                 subject_type:
                     type: string
-                permission:
+                subject_id:
+                    type: string
+                access:
                     type: string
                 status:
                     type: string
-                created_at:
+                revision:
                     type: string
-                revoked_at:
-                    type: string
+        GrantsResponse:
+            type: object
+            properties:
+                grants:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/GrantResponse'
         HealthResponse:
             type: object
             properties:
@@ -4723,6 +5120,99 @@ components:
                         $ref: '#/components/schemas/ResourceReference'
                 configured_prompt:
                     type: string
+        MountPlanResponse:
+            type: object
+            properties:
+                mount_id:
+                    type: string
+                binding_id:
+                    type: string
+                workspace_id:
+                    type: string
+                agent_config_id:
+                    type: string
+                environment_id:
+                    type: string
+                name:
+                    type: string
+                directory_id:
+                    type: string
+                access_key:
+                    type: string
+                state:
+                    type: string
+                access:
+                    type: string
+                revision:
+                    type: string
+            description: Privileged Gateway response, never returned by a user route.
+        MountRequest:
+            type: object
+            properties:
+                workspace_id:
+                    type: string
+                binding_id:
+                    type: string
+                name:
+                    type: string
+                access:
+                    type: string
+                expected_revision:
+                    type: string
+        MountResponse:
+            type: object
+            properties:
+                id:
+                    type: string
+                binding_id:
+                    type: string
+                workspace_id:
+                    type: string
+                name:
+                    type: string
+                access:
+                    type: string
+                state:
+                    type: string
+                revision:
+                    type: string
+                path:
+                    type: string
+                observed_state:
+                    type: string
+        MountsResponse:
+            type: object
+            properties:
+                mounts:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/MountResponse'
+        ObservationResponse:
+            type: object
+            properties:
+                mount_id:
+                    type: string
+                instance_id:
+                    type: string
+                incarnation_id:
+                    type: string
+                desired_revision:
+                    type: string
+                sequence:
+                    type: string
+                state:
+                    type: string
+                error_code:
+                    type: string
+                observed_at:
+                    type: string
+        ObservationsResponse:
+            type: object
+            properties:
+                observations:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ObservationResponse'
         PlacementResponse:
             type: object
             properties:
@@ -4941,6 +5431,17 @@ components:
                     type: string
                 result:
                     $ref: '#/components/schemas/ApplicationResult'
+        ResolveRequest:
+            type: object
+            properties:
+                binding_id:
+                    type: string
+                expected_version:
+                    type: string
+                directory_id:
+                    type: string
+                access_key:
+                    type: string
         ResourceReference:
             type: object
             properties:
@@ -4990,6 +5491,13 @@ components:
                 environment_id:
                     type: string
                 grant_id:
+                    type: string
+        RevokeRequest:
+            type: object
+            properties:
+                binding_id:
+                    type: string
+                expected_version:
                     type: string
         RevokeShareRequest:
             type: object
@@ -5118,6 +5626,15 @@ components:
                 status:
                     type: string
                 expected_version:
+                    type: string
+        ShareRequest:
+            type: object
+            properties:
+                workspace_id:
+                    type: string
+                name:
+                    type: string
+                request_key:
                     type: string
         ShareResponse:
             type: object
@@ -5358,6 +5875,13 @@ components:
                 status:
                     type: string
                 created_at:
+                    type: string
+        UnmountRequest:
+            type: object
+            properties:
+                mount_id:
+                    type: string
+                expected_revision:
                     type: string
         UpdateAgentTemplateRequest:
             type: object
@@ -5606,6 +6130,7 @@ components:
                     type: string
 tags:
     - name: AfsBindingService
+    - name: AfsSharingService
     - name: AgentIdentityService
     - name: AgentMetadataService
     - name: AgentScheduleService

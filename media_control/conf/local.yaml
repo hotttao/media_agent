@@ -106,3 +106,17 @@ agent_workload:
       port: 3001
       cpu: "1"
       memory: 2Gi
+
+# Native sharing; requires a verified runtime and a separate shared backend.
+agent_afs:
+  enabled: ${AGENT_AFS_ENABLED:-false}
+  environment_id: ${AGENT_ENVIRONMENT_ID:-}
+  controller_address: ${AGENT_AFS_CONTROLLER_ADDRESS:-}
+  runtime_controller_address: ${AGENT_AFS_RUNTIME_CONTROLLER_ADDRESS:-}
+  filesystem: ${AGENT_AFS_FILESYSTEM:-media-shared}
+  base_path: /data/afs
+  image: ${AGENT_AFS_IMAGE:-}
+  storage_claim: ${AGENT_AFS_STORAGE_CLAIM:-}
+  gateway_credential: ${AGENT_AFS_GATEWAY_CREDENTIAL:-}
+  key_version: ${AGENT_AFS_KEY_VERSION:-v1}
+  fuse_port: ${AGENT_AFS_FUSE_PORT:-9101}

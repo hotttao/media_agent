@@ -86,3 +86,28 @@ Organization/Team 查询失败时 fail closed。Workspace 创建时验证 Team �
 
 ## 应用Agent绑定
 ApplicationAgentBinding由(application_id,user_id,team_id,name)唯一确定Workspace，绑定不可转移；第一次ensure固定configuration_digest，重放不同参数409。application_agent_bindings保存application_id/user_id/team_id/name/workspace_id/digest，Workspace只绑定一项；application/user/team为跨服务逻辑引用，无跨库外键。读取还要通过当前User对Workspace的授权并匹配组织/部门/owner；应用凭证不能读取runtime secrets。
+
+## Agent 调用授权（目标扩展）
+
+读取配置、公开可见、使用 Agent、管理 Workspace 是不同权限。既有 owner-only 用例保持；不能凭公开 slug 把调用方变成目标所有者。
+
+| 聚合根 | 包含对象 | 一致性边界 | 核心不变量 |
+|:---|:---|:---|:---|
+| WorkspaceInvocationGrant | 调用主体范围、允许执行/工具/结果范围、版本、撤销 | 一项目标拥有者明确授予的调用权限 | 权限不可超过授予人的管理权；结果读取和资源工具访问分别受限 |
+
+目标 `workspace_invocation_grants`：
+
+| 字段 | 类型 | 含义 |
+|:---|:---|:---|
+| id | uuid | 授权 ID |
+| target_workspace_id | text | 被调用资源 |
+| organization_id | text | 租户边界 |
+| subject_ref | jsonb | caller User/Workspace/Project 范围 |
+| execution_principal_ref | jsonb | 目标批准的受限执行主体，非调用方可任填的 User ID |
+| capability_limits | jsonb | invoke、结果读取、工具/资源使用上限 |
+| version | bigint | 变更版本 |
+| status | text | active/revoked |
+
+同一用户调用复用现有 acting-user 与目标授权。跨用户调用必须经过显式 Grant，分别记录 initiator 与 execution principal；不把调用者 Token 换成目标所有者的全权身份。当前尚无此入口，待 IDL/授权策略实现；首个落地切片可限定同用户同企业，但这不表示跨用户能力已开发完成。
+
+授予/撤销是单聚合用例；影响运行准入/挂载/结果交付时发布版本化变更，由对应 Workflow 重新授权，不在 Workspace 仓储中调用 Gateway。

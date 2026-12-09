@@ -91,3 +91,21 @@ _禁用替代词_：Billing Ledger、Audit Log
 Turn、Queued Turn、Message、Universal Event、Live Event Frame、Session Sequence 和 Chat Status 使用 [media_agents 统一语言](../media_agents/CONTEXT.md)，其事实所有者均为 Agent。
 
 **Application Caller（应用回调身份声明）**：Gateway 从当前可信 Agent/Session 上下文及 Auth 应用映射生成的短时出站声明；专用 audience 为接收应用，包含平台 User 与 external_id。不是 API Token、MCP 业务委托或资源权限。见 [应用访问工作流](workflow/0012-application_access/application_access.md)。
+
+## Agent 协作
+
+**Agent Call（Agent 调用）**:
+可信父 Session 向目标 Agent 发起的一次逻辑委派，关联子执行和结果去向；执行结局与交付各有状态。
+_禁用替代词_：Agent Task、Turn、HTTP Request、Teamwork Project
+
+**Call Result（调用结果）**:
+某次 Agent Call 对应的确定执行结局与消息引用，不是子 Session 当前最后一条回复的别名。
+_禁用替代词_：Latest Message、Live Event Frame、Tool Return
+
+**Result Delivery（结果交付）**:
+把确定版本的 Call Result 交给原父 Session 的持久交付意图和接收凭证。
+_禁用替代词_：SSE Delivery、Turn Completion、Notification
+
+**Teamwork Run（协作运行）**:
+Teamwork Project 一次协调员会话及成员会话、调用关系的运行期关联，固定引用项目名单版本。
+_禁用替代词_：Teamwork Project、Topology Version、Media Workflow Job

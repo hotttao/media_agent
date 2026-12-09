@@ -151,11 +151,35 @@ func (d *Dispatcher) submitFailure(ctx context.Context, task *taskdomain.Task, e
 }
 
 func (d *Dispatcher) Reconcile(ctx context.Context, limit int) error {
+	var recoveryErr error
+	if recovery, ok := d.tasks.(taskdomain.SubmissionRecoveryRepository); ok {
+		stale, e := recovery.ListUnsubmitted(ctx, d.now().Add(-10*time.Second), limit)
+		if e != nil {
+			return e
+		}
+		for _, t := range stale {
+			if e = d.dispatch(ctx, t.ID); e != nil {
+				recoveryErr = errors.Join(recoveryErr, e)
+			}
+		}
+	}
+
+	if recovery, ok := d.tasks.(taskdomain.CancellationRecoveryRepository); ok {
+		stale, e := recovery.ListUnconfirmedCancellations(ctx, d.now().Add(-10*time.Second), limit)
+		if e != nil {
+			return e
+		}
+		for _, t := range stale {
+			if e = d.cancel(ctx, t.ID); e != nil {
+				recoveryErr = errors.Join(recoveryErr, e)
+			}
+		}
+	}
 	tasks, err := d.tasks.ListWaitingTurn(ctx, limit)
 	if err != nil {
 		return err
 	}
-	var combined error
+	combined := recoveryErr
 	for i := range tasks {
 		if err := d.reconcileTask(ctx, &tasks[i]); err != nil {
 			combined = errors.Join(combined, err)
@@ -211,7 +235,14 @@ func (d *Dispatcher) cancel(ctx context.Context, taskID string) error {
 	if err != nil {
 		return err
 	}
-	if task.Status != taskdomain.StatusCancelled || task.SessionID == "" || task.TurnID == "" {
+	if task.Status != taskdomain.StatusCancelled || task.SessionID == "" {
+		return nil
+	}
+	recovery, _ := d.tasks.(taskdomain.CancellationRecoveryRepository)
+	if task.TurnID == "" && task.Attempt == 0 {
+		if recovery != nil {
+			return recovery.RecordCancellationObservation(ctx, task.ID, "", true, d.now())
+		}
 		return nil
 	}
 	session, err := d.sessions.Authorize(ctx, task.SessionID, task.RequestedBy)
@@ -222,6 +253,27 @@ func (d *Dispatcher) cancel(ctx context.Context, taskID string) error {
 	if runtimeErr != nil {
 		return fmt.Errorf("agent runtime %q is not registered", session.AgentType)
 	}
+	if task.TurnID == "" {
+		lookup, ok := runtime.(interface {
+			FindSubmission(context.Context, string, string) (*client.Turn, error)
+		})
+		if !ok {
+			return fmt.Errorf("runtime submission lookup required for uncertain cancellation")
+		}
+		accepted, e := lookup.FindSubmission(ctx, task.SessionID, task.ID)
+		if e != nil {
+			if recovery != nil {
+				_ = recovery.RecordCancellationObservation(ctx, task.ID, "", false, d.now())
+			}
+			return e
+		}
+		task.TurnID = accepted.TurnID
+		if recovery != nil {
+			if e = recovery.RecordCancellationObservation(ctx, task.ID, task.TurnID, false, d.now()); e != nil {
+				return e
+			}
+		}
+	}
 	turn, err := runtime.GetTurn(ctx, task.SessionID, task.TurnID)
 	if err != nil {
 		return err
@@ -230,8 +282,13 @@ func (d *Dispatcher) cancel(ctx context.Context, taskID string) error {
 	case "queued", "running":
 		_, err = runtime.InterruptTurn(ctx, task.SessionID, task.TurnID)
 		return err
-	default:
+	case "completed", "failed", "interrupted", "cancelled":
+		if recovery != nil {
+			return recovery.RecordCancellationObservation(ctx, task.ID, task.TurnID, true, d.now())
+		}
 		return nil
+	default:
+		return fmt.Errorf("unsupported cancellation outcome %q", turn.Status)
 	}
 }
 

@@ -25,6 +25,7 @@ from adapter.biz.domain.runtime_session.errors import (
     InvalidTurn,
     RuntimeSessionAlreadyExists,
     RuntimeSessionNotFound,
+    RuntimeSessionPaused,
     StaleExecutionOwner,
     TransferConflict,
 )
@@ -196,6 +197,8 @@ class RuntimeSessionService:
                 raise ContextVersionConflict(
                     session_id, session.context_version, command.context_version
                 )
+            if session.status is SessionStatus.PAUSED:
+                raise RuntimeSessionPaused()
             if session.status is not SessionStatus.ACTIVE:
                 raise InvalidTurn(f"runtime session is not active: {session.status.value}")
 
@@ -319,12 +322,36 @@ class RuntimeSessionService:
             lambda: self._repository.list_events_after(session.session_id, after_sequence, bounded)
         )
 
-    async def list_messages(self, session_id: str, *, limit: int = 200) -> list[Message]:
+    async def list_messages(
+        self,
+        session_id: str,
+        *,
+        limit: int = 200,
+        turn_id: str | None = None,
+        after_sequence: int = 0,
+    ) -> list[Message]:
+        if after_sequence < 0:
+            raise InvalidTurn("after_sequence must not be negative")
         bounded = min(max(limit, 1), 1000)
         session = await self.get(session_id)
+        if turn_id is not None:
+            turn = await self.get_turn(turn_id)
+            if turn.session_id != session.session_id:
+                raise InvalidTurn("Turn does not belong to Session")
         return await self._tx.run_in_tx(
-            lambda: self._repository.list_messages(session.session_id, bounded)
+            lambda: self._repository.list_messages(
+                session.session_id, bounded, turn_id=turn_id, after_sequence=after_sequence
+            )
         )
+
+    async def find_submission(self, session_id: str, key: str) -> Turn:
+        session = await self.get(session_id)
+        turn = await self._tx.run_in_tx(
+            lambda: self._repository.get_turn_by_idempotency_key(session.session_id, key)
+        )
+        if turn is None:
+            raise InvalidTurn("submission not found")
+        return turn
 
     async def get_turn(self, turn_id: str) -> Turn:
         turn = await self._tx.run_in_tx(lambda: self._repository.get_turn(turn_id.strip()))

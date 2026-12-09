@@ -42,6 +42,7 @@ message Config {
  AgentRuntimeConfig agent_runtime = 15;
  AgentMCPConfig agent_mcp = 16;
  AgentWorkloadConfig agent_workload = 17;
+ AgentAFSConfig agent_afs = 18;
 
   // ---- 注册中心 / 服务发现 ----
   // consul：服务端注册（本服务把自己注册进去）
@@ -573,4 +574,19 @@ message MediaMCPConfig {
  bool enabled = 1;
  string definition_id = 2;
  repeated string allowed_origins = 3;
+}
+
+// External AFS provider and runtime sidecar; disabled unless explicitly configured.
+message AgentAFSConfig {
+ bool enabled=1;
+ string environment_id=2;
+ string controller_address=3;
+ string filesystem=4;
+ string base_path=5;
+ string image=6;
+ string storage_claim=7;
+ string gateway_credential=8;
+ string key_version=9;
+ int32 fuse_port=10;
+ string runtime_controller_address=11;
 }

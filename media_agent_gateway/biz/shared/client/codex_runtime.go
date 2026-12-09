@@ -39,7 +39,7 @@ func IsDefinitiveRegistrationFailure(err error) bool {
 
 func IsDefinitiveRequestFailure(err error) bool {
 	var apiErr *APIError
-	return errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 && apiErr.StatusCode != http.StatusRequestTimeout && apiErr.StatusCode != http.StatusTooManyRequests
+	return errors.As(err, &apiErr) && apiErr.StatusCode >= 400 && apiErr.StatusCode < 500 && apiErr.StatusCode != http.StatusRequestTimeout && apiErr.StatusCode != http.StatusTooManyRequests && apiErr.StatusCode != http.StatusLocked
 }
 
 func (r *HTTPRuntime) RegisterRuntimeSession(ctx context.Context, input RegisterRuntimeSessionInput) (*RuntimeSession, error) {
@@ -214,4 +214,26 @@ func (r *HTTPRuntime) Resume(ctx context.Context, session, operation string) (*R
 
 func (r *HTTPRuntime) Quiesce(ctx context.Context, id, transferID string) error {
 	return r.doJSON(ctx, http.MethodPost, "/api/v1/runtime-sessions/"+url.PathEscape(id)+":quiesce", map[string]string{"transfer_id": transferID}, nil)
+}
+
+// ListTurnMessages reads a specific invocation's stable messages, including in
+// reused Sessions whose earlier history exceeds the general message page.
+func (r *HTTPRuntime) ListTurnMessages(ctx context.Context, sessionID, turnID string, after int64) ([]Message, error) {
+	var output []Message
+	path := fmt.Sprintf("/api/v1/runtime-sessions/%s/messages?limit=1000&turn_id=%s&after_sequence=%d", url.PathEscape(sessionID), url.QueryEscape(turnID), after)
+	if err := r.doJSON(ctx, http.MethodGet, path, nil, &output); err != nil {
+		return nil, err
+	}
+	return output, nil
+}
+
+func (r *HTTPRuntime) FindSubmission(ctx context.Context, session, key string) (*Turn, error) {
+	var out Turn
+	if e := r.doJSON(ctx, http.MethodGet, "/api/v1/runtime-sessions/"+url.PathEscape(session)+"/submissions/"+url.PathEscape(key), nil, &out); e != nil {
+		return nil, e
+	}
+	if out.SessionID != session || out.IdempotencyKey != key || out.TurnID == "" {
+		return nil, fmt.Errorf("incompatible submission receipt")
+	}
+	return &out, nil
 }

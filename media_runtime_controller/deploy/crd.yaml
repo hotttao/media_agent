@@ -22,6 +22,14 @@ spec:
               type: object
               required: [driver, namespace, workspaceId, agentConfigId, environmentId, agentType, image, replicas, port, claimName, storageSize, cpu, memory, gatewayUrl, identitySecret, sharedSecret]
               properties:
+                afs:
+                  type: object
+                  required: [image, controllerAddress, storageClaim, port]
+                  properties:
+                    image: {type: string, minLength: 1}
+                    controllerAddress: {type: string, minLength: 1}
+                    storageClaim: {type: string, minLength: 1}
+                    port: {type: integer, minimum: 1, maximum: 65535}
                 sessionExchange: {type: string, maxLength: 255}
                 metadataExchange: {type: string, maxLength: 255}
                 driver: {type: string, enum: [kubernetes]}

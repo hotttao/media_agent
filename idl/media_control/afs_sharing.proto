@@ -1,0 +1,41 @@
+syntax = "proto3";
+package media_control.afs_sharing;
+import "api.proto";
+import "google/api/annotations.proto";
+option go_package = "media_control/afs_sharing";
+
+service AfsSharingService {
+ rpc ShareDirectory(ShareRequest) returns (DirectoryResponse) { option(api.post)="/api/v1/workspaces/:workspace_id/afs/shares"; option(google.api.http)={post:"/api/v1/workspaces/{workspace_id}/afs/shares" body:"*"}; }
+ rpc ListDirectories(WorkspaceRequest) returns (DirectoriesResponse) { option(api.get)="/api/v1/workspaces/:workspace_id/afs/shares"; option(google.api.http)={get:"/api/v1/workspaces/{workspace_id}/afs/shares"}; }
+ rpc GetDirectory(DirectoryRequest) returns (DirectoryResponse) { option(api.get)="/api/v1/afs/shares/:binding_id"; option(google.api.http)={get:"/api/v1/afs/shares/{binding_id}"}; }
+ rpc RevokeDirectory(RevokeRequest) returns (DirectoryResponse) { option(api.post)="/api/v1/afs/shares/:binding_id/revoke"; option(google.api.http)={post:"/api/v1/afs/shares/{binding_id}/revoke" body:"*"}; }
+ rpc ResolveDirectory(ResolveRequest) returns (DirectoryResponse) { option(api.post)="/api/v1/afs/shares/:binding_id/resolve"; option(google.api.http)={post:"/api/v1/afs/shares/{binding_id}/resolve" body:"*"}; }
+ rpc ListGrants(DirectoryRequest) returns (GrantsResponse) { option(api.get)="/api/v1/afs/shares/:binding_id/grants"; option(google.api.http)={get:"/api/v1/afs/shares/{binding_id}/grants"}; }
+ rpc PutGrant(GrantRequest) returns (GrantResponse) { option(api.post)="/api/v1/afs/shares/:binding_id/grants"; option(google.api.http)={post:"/api/v1/afs/shares/{binding_id}/grants" body:"*"}; }
+ rpc ListAvailable(WorkspaceRequest) returns (DirectoriesResponse) { option(api.get)="/api/v1/workspaces/:workspace_id/afs/available"; option(google.api.http)={get:"/api/v1/workspaces/{workspace_id}/afs/available"}; }
+ rpc MountDirectory(MountRequest) returns (MountResponse) { option(api.post)="/api/v1/workspaces/:workspace_id/afs/mounts"; option(google.api.http)={post:"/api/v1/workspaces/{workspace_id}/afs/mounts" body:"*"}; }
+ rpc ListMounts(WorkspaceRequest) returns (MountsResponse) { option(api.get)="/api/v1/workspaces/:workspace_id/afs/mounts"; option(google.api.http)={get:"/api/v1/workspaces/{workspace_id}/afs/mounts"}; }
+ rpc UnmountDirectory(UnmountRequest) returns (MountResponse) { option(api.post)="/api/v1/afs/mounts/:mount_id/unmount"; option(google.api.http)={post:"/api/v1/afs/mounts/{mount_id}/unmount" body:"*"}; }
+ rpc ListObservations(ObservationRequest) returns (ObservationsResponse) { option(api.get)="/api/v1/afs/mounts/:mount_id/observations"; option(google.api.http)={get:"/api/v1/afs/mounts/{mount_id}/observations"}; }
+ rpc GetMountPlan(PlanRequest) returns (MountPlanResponse) { option(api.get)="/internal/afs/mounts/:mount_id/plan"; option(google.api.http)={get:"/internal/afs/mounts/{mount_id}/plan"}; }
+}
+message WorkspaceRequest { string workspace_id=1[(api.path)="workspace_id"]; }
+message DirectoryRequest { string binding_id=1[(api.path)="binding_id"]; }
+message ShareRequest { string workspace_id=1[(api.path)="workspace_id"]; string name=2[(api.body)="name"]; string request_key=3[(api.body)="request_key"]; }
+message RevokeRequest { string binding_id=1[(api.path)="binding_id"]; int64 expected_version=2[(api.body)="expected_version"]; }
+message ResolveRequest { string binding_id=1[(api.path)="binding_id"]; int64 expected_version=2[(api.body)="expected_version"]; string directory_id=3[(api.body)="directory_id"]; string access_key=4[(api.body)="access_key"]; }
+message GrantRequest { string binding_id=1[(api.path)="binding_id"]; string subject_type=2[(api.body)="subject_type"]; string subject_id=3[(api.body)="subject_id"]; string access=4[(api.body)="access"]; int64 expected_revision=5[(api.body)="expected_revision"]; bool revoke=6[(api.body)="revoke"]; }
+message MountRequest { string workspace_id=1[(api.path)="workspace_id"]; string binding_id=2[(api.body)="binding_id"]; string name=3[(api.body)="name"]; string access=4[(api.body)="access"]; int64 expected_revision=5[(api.body)="expected_revision"]; }
+message UnmountRequest { string mount_id=1[(api.path)="mount_id"]; int64 expected_revision=2[(api.body)="expected_revision"]; }
+message ObservationRequest { string mount_id=1[(api.path)="mount_id"]; }
+message PlanRequest { string mount_id=1[(api.path)="mount_id"]; int64 desired_revision=2[(api.query)="desired_revision"]; }
+message DirectoryResponse { string id=1; string workspace_id=2; string organization_id=3; string environment_id=4; string name=5; string state=6; string permission=7; int64 version=8; string error_code=9; }
+message DirectoriesResponse { repeated DirectoryResponse directories=1; }
+message GrantResponse { string id=1; string binding_id=2; string subject_type=3; string subject_id=4; string access=5; string status=6; int64 revision=7; }
+message GrantsResponse { repeated GrantResponse grants=1; }
+message MountResponse { string id=1; string binding_id=2; string workspace_id=3; string name=4; string access=5; string state=6; int64 revision=7; string path=8; string observed_state=9; }
+message MountsResponse { repeated MountResponse mounts=1; }
+message ObservationResponse { string mount_id=1; string instance_id=2; string incarnation_id=3; int64 desired_revision=4; int64 sequence=5; string state=6; string error_code=7; int64 observed_at=8; }
+message ObservationsResponse { repeated ObservationResponse observations=1; }
+// Privileged Gateway response, never returned by a user route.
+message MountPlanResponse { string mount_id=1; string binding_id=2; string workspace_id=3; string agent_config_id=4; string environment_id=5; string name=6; string directory_id=7; string access_key=8; string state=9; string access=10; int64 revision=11; }

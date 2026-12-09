@@ -62,3 +62,6 @@ _.load_adapter_config
 
 # Public context-window snapshot value in the Universal Event protocol.
 _.ContextGauge
+
+# ACP's external dispatcher calls this inherited virtual hook by name.
+_._dispatch_notification

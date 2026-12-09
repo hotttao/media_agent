@@ -22,6 +22,7 @@ const digestLabel = contract.Group + "/spec-digest"
 const proofLabel = contract.Group + "/bootstrap-hash"
 
 type Policy struct {
+	AFSImage, AFSBackendRoot, AFSControllerAddress                                     string
 	HTTPProxy, HTTPSProxy, NoProxy                                                     string
 	EnvironmentID, Network, Root, PublicKeysFile, DatabaseURL, RabbitURL, SharedSecret string
 	Images                                                                             map[string]string
@@ -42,6 +43,9 @@ type Result struct {
 }
 
 func (s *Service) validate(spec contract.Spec) error {
+	if spec.AFS != nil && (s.Policy.AFSImage == "" || spec.AFS.Image != s.Policy.AFSImage || spec.AFS.ControllerAddress != s.Policy.AFSControllerAddress || !filepath.IsAbs(s.Policy.AFSBackendRoot) || filepath.Clean(s.Policy.AFSBackendRoot) == "/") {
+		return ErrInvalid
+	}
 	if spec.Validate() != nil || spec.Driver != "docker" || spec.EnvironmentID != s.Policy.EnvironmentID || spec.Replicas > 1 || spec.SharedSecret != s.Policy.SharedSecret || s.Policy.Images[spec.AgentType] != spec.Image || s.Policy.Network == "" || !filepath.IsAbs(s.Policy.Root) || !filepath.IsAbs(s.Policy.PublicKeysFile) {
 		return ErrInvalid
 	}
@@ -125,6 +129,13 @@ func (s *Service) verify(v *Inspection, spec contract.Spec, proof []byte) error 
 		source string
 		rw     bool
 	}{"/workspace": {workspace, true}, "/var/run/secrets/media-agent/identity-token": {token, false}, "/run/secrets/runtime-public-keys.json": {s.Policy.PublicKeysFile, false}}
+	if spec.AFS != nil {
+		root, _, _ := s.paths(spec)
+		expected["/mnt/afs"] = struct {
+			source string
+			rw     bool
+		}{filepath.Join(root, "afs-mounts"), true}
+	}
 	if len(v.Mounts) != len(expected) {
 		return ErrConflict
 	}
@@ -185,6 +196,9 @@ func (s *Service) Ensure(ctx context.Context, wanted State, expected string, api
 		if e = s.verify(v, previous.Spec, proof); e != nil {
 			return nil, e
 		}
+		if e = s.afsHealth(ctx, previous.Spec, v); e != nil {
+			return nil, e
+		}
 		return &Result{previous, v}, nil
 	}
 	if wanted.Version < 1 || exists && (wanted.Version < previous.Version || wanted.Version != previous.Version && expected != strconv.FormatInt(previous.Revision, 10)) || !exists && expected != "" {
@@ -211,6 +225,11 @@ func (s *Service) Ensure(ctx context.Context, wanted State, expected string, api
 	}
 	if info, e := os.Lstat(workspace); e != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, ErrConflict
+	}
+	if wanted.Spec.AFS != nil {
+		if e = s.prepareAFS(wanted.Spec); e != nil {
+			return nil, e
+		}
 	}
 	name := contract.Name(wanted.Spec.EnvironmentID, wanted.Spec.WorkspaceID)
 	v, e := s.Engine.Inspect(ctx, name)
@@ -255,6 +274,14 @@ func (s *Service) Ensure(ctx context.Context, wanted State, expected string, api
 	if e != nil {
 		return nil, e
 	}
+	if wanted.Spec.AFS != nil {
+		if e = s.ensureAFS(ctx, wanted.Spec, v); e != nil {
+			return nil, e
+		}
+		if e = s.afsHealth(ctx, wanted.Spec, v); e != nil {
+			return nil, e
+		}
+	}
 	return &Result{wanted, v}, nil
 }
 func (s *Service) createBody(spec contract.Spec, proof []byte, workspace, token, apiToken string) map[string]any {
@@ -287,6 +314,11 @@ func (s *Service) createBody(spec contract.Spec, proof []byte, workspace, token,
 	}
 	cpu, memory := resource.MustParse(spec.CPU), resource.MustParse(spec.Memory)
 	body := map[string]any{"User": fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "Image": spec.Image, "Labels": labels, "Env": env, "ExposedPorts": map[string]any{fmt.Sprintf("%d/tcp", spec.Port): map[string]any{}}, "Healthcheck": map[string]any{"Test": health, "Interval": int64(5e9), "Timeout": int64(3e9), "StartPeriod": int64(60e9), "Retries": 3}, "HostConfig": map[string]any{"NetworkMode": s.Policy.Network, "NanoCpus": cpu.MilliValue() * 1000000, "Memory": memory.Value(), "RestartPolicy": map[string]any{"Name": "unless-stopped"}, "Mounts": []any{mount(workspace, "/workspace", false), mount(token, "/var/run/secrets/media-agent/identity-token", true), mount(s.Policy.PublicKeysFile, "/run/secrets/runtime-public-keys.json", true)}, "CapDrop": []string{"ALL"}, "SecurityOpt": []string{"no-new-privileges:true"}}}
+	if spec.AFS != nil {
+		root, _, _ := s.paths(spec)
+		host := body["HostConfig"].(map[string]any)
+		host["Mounts"] = append(host["Mounts"].([]any), map[string]any{"Type": "bind", "Source": filepath.Join(root, "afs-mounts"), "Target": "/mnt/afs", "ReadOnly": false, "BindOptions": map[string]any{"Propagation": "rslave"}})
+	}
 	if len(s.Policy.Command) > 0 {
 		body["Cmd"] = s.Policy.Command
 	}

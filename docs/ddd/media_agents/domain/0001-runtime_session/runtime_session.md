@@ -245,3 +245,28 @@ Gateway 持有 Session Replica Binding，Agent 负责 Session 内持久化 FIFO 
 Runtime Session 行锁负责执行所有权与 Turn 状态原子检查。正常接管要求无 running Turn，原子更新 owner/incarnation 并递增 epoch；有 running 时只能在旧执行停止证据有效后以 unknown outcome 失败并暂停，不能自动重放。旧 epoch 的 event/finish/claim 拒绝。Gateway binding_version 只负责路由 CAS，不能代替 Agent execution_epoch。Gateway 的 transferring 意图与 Agent 实际 epoch 通过查询恢复，不开跨库事务。
 
 实例 admission 的新 incarnation 可依据受控登记的 active 状态恢复 active；相同 incarnation 的初始化不能清除 draining。未验证登记状态不允许隐式复位。
+
+## 可信平台输入与调用结果回执（目标扩展）
+
+TurnInputProvenance 是受信任 Gateway/运行适配器提交的值对象，包含来源类型、call/proposal/result_revision 等事实引用。公开聊天请求不能自行填写保留来源字段；消息中的 agent-sys/task_context 文本只影响显示和推理，不创建权限。
+
+结果自动投递仍调用现有持久 FIFO；父 Session 忙时可接受 queued Turn，不在 Gateway 重新实现 turn_claim。暂停/关闭则返回明确状态，由结果交付 Workflow 保留待处理事实，不能强制恢复或重放失败输入。
+
+前台工具消费与自动新 Turn 如需互斥，使用 Session 内的结果接收账本，在持久保存 tool_result 或接受结果输入的事务中去重：
+
+### `runtime_call_result_receipts`（目标）
+
+| 字段 | 类型 | 含义 |
+|:---|:---|:---|
+| session_id | text | 接收 Session |
+| call_id | text | Gateway Call 引用 |
+| result_revision | bigint | 确定结果版本 |
+| notification_kind | text | needs_input/final |
+| recorded_as | text | tool_result/turn_input |
+| receipt_id | text | 可查询的接收凭证 |
+| turn_id | text | 接收所在 Turn |
+| message_id | text nullable | 持久工具结果 |
+
+唯一(session_id,call_id,result_revision,notification_kind)。重复交付返回原凭证，不再次生成有效结果输入；Task dispatcher 必须识别“已作为工具结果接受”的回执，不能要求所有去重结果都创建新 Turn。
+
+只有支持“先持久接收、再将工具结果交给模型”的运行适配器才能声明可靠 foreground consumption；不支持时保留 automatic/poll，不把工具 HTTP 返回推断成 consumed。调用结算通过 Agent 的确定 Turn/Message 查询，不能由 Gateway 直接读 Agent 表或从 SSE 断线推导失败。

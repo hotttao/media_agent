@@ -79,8 +79,16 @@ class FakeRepository:
             if event.session_id == session_id and event.sequence > after_sequence
         ][:limit]
 
-    async def list_messages(self, session_id: str, limit: int) -> list[Message]:
-        return [message for message in self.messages if message.session_id == session_id][:limit]
+    async def list_messages(
+        self, session_id: str, limit: int, *, turn_id: str | None = None, after_sequence: int = 0
+    ) -> list[Message]:
+        return [
+            message
+            for message in self.messages
+            if message.session_id == session_id
+            and message.sequence > after_sequence
+            and (turn_id is None or message.turn_id == turn_id)
+        ][:limit]
 
     async def get_turn(self, turn_id: str, *, for_update: bool = False) -> Turn | None:
         self.locked = self.locked or for_update
@@ -352,3 +360,42 @@ async def test_late_runtime_event_does_not_mutate_terminal_turn_history() -> Non
         )
 
     assert len(repository.events) == event_count
+
+
+@pytest.mark.asyncio
+async def test_message_query_pins_turn_pages_and_rejects_foreign_turn() -> None:
+    repository = FakeRepository()
+    service = RuntimeSessionService(FakeTransactionRunner(), repository)
+    await service.register(RegisterRuntimeSession("source", 1, "context:v1"))
+    await service.register(RegisterRuntimeSession("other", 1, "context:v1"))
+    first = await service.submit_turn(SubmitTurn("source", "first", 1, {"message": "old"}))
+    second = await service.submit_turn(SubmitTurn("source", "second", 1, {"message": "new"}))
+    foreign = await service.submit_turn(SubmitTurn("other", "foreign", 1, {"message": "private"}))
+    page = await service.list_messages("source", turn_id=second.turn_id, limit=1)
+    assert len(page) == 1
+    assert page[0].turn_id == second.turn_id
+    assert page[0].turn_id != first.turn_id
+    assert (
+        await service.list_messages(
+            "source", turn_id=second.turn_id, after_sequence=page[0].sequence
+        )
+        == []
+    )
+    with pytest.raises(InvalidTurn, match="does not belong"):
+        await service.list_messages("source", turn_id=foreign.turn_id)
+
+
+@pytest.mark.asyncio
+async def test_paused_retry_keeps_same_submission_key_and_exact_lookup() -> None:
+    from adapter.biz.domain.runtime_session.errors import RuntimeSessionPaused
+
+    repository = FakeRepository()
+    service = RuntimeSessionService(FakeTransactionRunner(), repository)
+    await service.register(RegisterRuntimeSession("paused", 1, "context:v1"))
+    first = await service.submit_turn(SubmitTurn("paused", "first", 1, {"message": "first"}))
+    await service.finalize_turn("paused", first.turn_id, TurnStatus.FAILED)
+    with pytest.raises(RuntimeSessionPaused):
+        await service.submit_turn(SubmitTurn("paused", "retry", 1, {"message": "later"}))
+    with pytest.raises(InvalidTurn, match="submission not found"):
+        await service.find_submission("paused", "retry")
+    assert (await service.find_submission("paused", "first")).turn_id == first.turn_id

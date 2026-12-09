@@ -17,6 +17,7 @@ import (
 	"media_agent/hertz_infra/sessioncredential"
 	catalog "media_agent/media_agent_gateway/biz/service/mcp_catalog"
 	"media_agent/media_agent_gateway/biz/shared/client"
+	calls "media_agent/media_agent_gateway/biz/workflow/agent_call"
 	"slices"
 	"sort"
 	"strconv"
@@ -47,6 +48,8 @@ type MCPGateway struct {
 	metadata          MetadataControl
 	business          *MCPBusiness
 	applicationCaller *ApplicationCaller
+	agentCalls        *calls.Workflow
+	afs               AFSSharing
 }
 
 func NewMCPGateway(identity MCPIdentityPort, c *catalog.Service, bindings MCPBindingAccess, upstream MCPUpstreamPort, keys *sessioncredential.Ring, metadata MetadataControl) *MCPGateway {
@@ -400,6 +403,7 @@ func (w *MCPGateway) Call(ctx context.Context, credentials MCPCredentials, metho
 	if e != nil {
 		return nil, true, e
 	}
+	scope.TurnID = credentials.TurnID
 	auditScope = scope
 
 	if w.business != nil && method == "tools/call" {
@@ -648,7 +652,7 @@ func (w *MCPGateway) platformList(method string) []map[string]any {
 	empty := []map[string]any{}
 	switch method {
 	case "tools/list":
-		return []map[string]any{{"name": "platform__session_context", "description": "Read this Session's verified workspace and fixed configuration identity. Does not return credentials.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}, {"name": "platform__read_skill", "description": "Read the SKILL.md of a Skill selected for this Session's fixed configuration.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"skill_id": map[string]any{"type": "string"}}, "required": []string{"skill_id"}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}}
+		return append(append(w.agentCallTools(), w.afsTools()...), []map[string]any{{"name": "platform__session_context", "description": "Read this Session's verified workspace and fixed configuration identity. Does not return credentials.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}, {"name": "platform__read_skill", "description": "Read the SKILL.md of a Skill selected for this Session's fixed configuration.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"skill_id": map[string]any{"type": "string"}}, "required": []string{"skill_id"}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}}...)
 	case "prompts/list":
 		return []map[string]any{{"name": "platform__platform_instructions", "description": "Platform prompt body for this Session's fixed template version."}}
 	case "resources/list":
@@ -671,6 +675,18 @@ func (w *MCPGateway) platformCall(ctx context.Context, scope MCPContext, method 
 	contextBody, _ := json.Marshal(map[string]any{"session_id": scope.SessionID, "workspace_id": scope.WorkspaceID, "agent_config_id": scope.AgentConfigID, "agent_type": scope.AgentType, "context_version": scope.ContextVersion})
 	name, _ := params["name"].(string)
 	switch {
+	case method == "tools/call" && (name == "platform__share_folder" || name == "platform__grant_access" || name == "platform__unshare_from_all"):
+		args, ok := params["arguments"].(map[string]any)
+		if !ok {
+			return nil, ErrMCPArgument
+		}
+		return w.afsCall(ctx, scope, name, args)
+	case method == "tools/call" && (name == "platform__call_agent" || name == "platform__get_agent_result" || name == "platform__cancel_agent_call"):
+		args, ok := params["arguments"].(map[string]any)
+		if !ok {
+			return nil, ErrMCPArgument
+		}
+		return w.agentCall(ctx, scope, name, args)
 	case method == "tools/call" && name == "platform__session_context":
 		return json.Marshal(map[string]any{"content": []map[string]any{{"type": "text", "text": string(contextBody)}}})
 	case method == "resources/read" && uri == "media-agent://session/context":

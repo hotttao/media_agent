@@ -174,12 +174,14 @@ func main() {
 		for kind, profile := range workloadCfg.GetProfiles() {
 			profiles[kind] = workloadflow.Profile{Image: profile.GetImage(), CPU: profile.GetCpu(), Memory: profile.GetMemory(), Port: profile.GetPort()}
 		}
-		workloadhandler.Configure(&workloadflow.Flow{Service: runtimeApplication, Workspaces: workspaceApplication, Policy: workloadflow.Policy{SessionExchange: workloadCfg.GetSessionExchange(), MetadataExchange: cfg.GetAgentMetadata().GetMetadataExchange(), Driver: workloadCfg.GetDriver(), Namespace: workloadCfg.GetNamespace(), SharedSecret: workloadCfg.GetSharedSecret(), StorageClass: workloadCfg.GetStorageClass(), StorageSize: workloadCfg.GetStorageSize(), GatewayURL: workloadCfg.GetGatewayUrl(), Profiles: profiles}})
+		afsPolicy, afsEnvironment := afsWorkloadProfile(cfg)
+		workloadhandler.Configure(&workloadflow.Flow{Service: runtimeApplication, Workspaces: workspaceApplication, Policy: workloadflow.Policy{AFS: afsPolicy, AFSEnvironmentID: afsEnvironment, SessionExchange: workloadCfg.GetSessionExchange(), MetadataExchange: cfg.GetAgentMetadata().GetMetadataExchange(), Driver: workloadCfg.GetDriver(), Namespace: workloadCfg.GetNamespace(), SharedSecret: workloadCfg.GetSharedSecret(), StorageClass: workloadCfg.GetStorageClass(), StorageSize: workloadCfg.GetStorageSize(), GatewayURL: workloadCfg.GetGatewayUrl(), Profiles: profiles}})
 	}
 	teamworkStore := teamworkrepo.New(db)
 	teamworkhandler.Configure(teamworkservice.New(teamworkStore, teamworkStore, dal.NewTxRunner(db), repo.New(db)))
 	eventCtx, cancelEvents := context.WithCancel(context.Background())
 	defer cancelEvents()
+	initAFS(eventCtx, cfg, db, teamAccess, internalToken)
 	teamworkPublisher, err := sharedclient.NewTeamworkEventPublisher(envOr("MEDIA_AGENT_GATEWAY_URL", "http://127.0.0.1:8006"), internalToken)
 	if err != nil {
 		log.Fatalf("init Teamwork event publisher: %v", err)

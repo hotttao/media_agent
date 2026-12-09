@@ -120,3 +120,15 @@ func ParseStatus(value string) (Status, error) {
 func IsTerminal(s Status) bool {
 	return s == StatusCompleted || s == StatusFailed || s == StatusCancelled
 }
+
+// SubmissionRecoveryRepository is optional for small in-memory adapters. The
+// persistent adapter exposes stale, unaccepted tasks for crash recovery even
+// after a transport queue has exhausted its own delivery attempts.
+type SubmissionRecoveryRepository interface {
+	ListUnsubmitted(context.Context, time.Time, int) ([]Task, error)
+}
+
+type CancellationRecoveryRepository interface {
+	ListUnconfirmedCancellations(context.Context, time.Time, int) ([]Task, error)
+	RecordCancellationObservation(context.Context, string, string, bool, time.Time) error
+}

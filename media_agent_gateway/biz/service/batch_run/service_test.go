@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"media_agent/media_agent_gateway/biz/dal"
 	sessiondomain "media_agent/media_agent_gateway/biz/domain/agent_session"
 	domain "media_agent/media_agent_gateway/biz/domain/batch_run"
 )
@@ -55,7 +54,7 @@ type directTx struct{}
 
 func (directTx) RunInTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
-var _ dal.TxRunner = directTx{}
+var _ TxRunner = directTx{}
 
 type fakeSessions struct{ session *sessiondomain.Session }
 

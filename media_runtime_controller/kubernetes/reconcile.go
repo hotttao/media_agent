@@ -23,8 +23,9 @@ import (
 )
 
 type Policy struct {
-	Namespace, SharedSecret, ServiceAccount string
-	Images                                  map[string]string
+	AFSImage, AFSStorageClaim, AFSControllerAddress string
+	Namespace, SharedSecret, ServiceAccount         string
+	Images                                          map[string]string
 }
 type Reconciler struct {
 	API    kubernetes.Interface
@@ -47,6 +48,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, cr *unstructured.Unstructure
 	s, e := contract.Decode(cr.Object["spec"])
 	if e != nil {
 		return e
+	}
+	if s.AFS != nil && (s.AFS.Image != r.Policy.AFSImage || s.AFS.StorageClaim != r.Policy.AFSStorageClaim || s.AFS.ControllerAddress != r.Policy.AFSControllerAddress || r.Policy.AFSImage == "") {
+		return contract.ErrInvalid
 	}
 	n := contract.Name(s.EnvironmentID, s.WorkspaceID)
 	if s.Driver != "kubernetes" || s.Namespace != cr.GetNamespace() || cr.GetNamespace() != r.Policy.Namespace || cr.GetUID() == "" || cr.GetName() != n || s.ClaimName != n+"-workspace" || s.IdentitySecret != n+"-identity" || s.SharedSecret != r.Policy.SharedSecret || r.Policy.Images[s.AgentType] != s.Image {
@@ -125,6 +129,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, cr *unstructured.Unstructure
 	if e != nil {
 		return e
 	}
+	if s.AFS != nil {
+		if e = r.reconcileAFS(ctx, cr, s); e != nil {
+			return e
+		}
+	}
 	pod := podSpec(s, r.Policy.ServiceAccount, parsed[0], parsed[1])
 	desired := &apps.StatefulSet{ObjectMeta: meta, Spec: apps.StatefulSetSpec{Replicas: &s.Replicas, ServiceName: n, PodManagementPolicy: apps.ParallelPodManagement, Selector: &metav1.LabelSelector{MatchLabels: labels}, Template: core.PodTemplateSpec{ObjectMeta: metav1.ObjectMeta{Labels: labels}, Spec: pod}, UpdateStrategy: apps.StatefulSetUpdateStrategy{Type: apps.OnDeleteStatefulSetStrategyType}, PersistentVolumeClaimRetentionPolicy: &apps.StatefulSetPersistentVolumeClaimRetentionPolicy{WhenDeleted: apps.RetainPersistentVolumeClaimRetentionPolicyType, WhenScaled: apps.RetainPersistentVolumeClaimRetentionPolicyType}}}
 	sts, e := r.API.AppsV1().StatefulSets(cr.GetNamespace()).Get(ctx, n, metav1.GetOptions{})
@@ -171,7 +180,11 @@ func podSpec(s contract.Spec, account string, cpu, memory resource.Quantity) cor
 	probe := func(period, failure int32) *core.Probe {
 		return &core.Probe{ProbeHandler: core.ProbeHandler{HTTPGet: &core.HTTPGetAction{Path: "/health", Port: intstr.FromString("http"), Scheme: core.URISchemeHTTP}}, PeriodSeconds: period, TimeoutSeconds: 3, FailureThreshold: failure, SuccessThreshold: 1}
 	}
-	return core.PodSpec{ServiceAccountName: account, AutomountServiceAccountToken: &no, TerminationGracePeriodSeconds: &grace, Containers: []core.Container{{Name: "agent", TerminationMessagePath: "/dev/termination-log", TerminationMessagePolicy: core.TerminationMessageReadFile, Image: s.Image, ImagePullPolicy: core.PullIfNotPresent, Ports: []core.ContainerPort{{Name: "http", Protocol: core.ProtocolTCP, ContainerPort: s.Port}}, Env: env, Resources: core.ResourceRequirements{Requests: core.ResourceList{core.ResourceCPU: cpu, core.ResourceMemory: memory}, Limits: core.ResourceList{core.ResourceCPU: cpu, core.ResourceMemory: memory}}, VolumeMounts: []core.VolumeMount{{Name: "workspace", MountPath: "/workspace"}, {Name: "bootstrap", MountPath: "/var/run/secrets/media-agent", ReadOnly: true}, {Name: "runtime-public", MountPath: "/run/secrets/media-agent", ReadOnly: true}}, StartupProbe: probe(5, 60), ReadinessProbe: probe(5, 3), LivenessProbe: probe(10, 3), SecurityContext: &core.SecurityContext{AllowPrivilegeEscalation: &no, Capabilities: &core.Capabilities{Drop: []core.Capability{"ALL"}}}}}, Volumes: []core.Volume{{Name: "workspace", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: s.ClaimName}}}, {Name: "bootstrap", VolumeSource: core.VolumeSource{Projected: &core.ProjectedVolumeSource{DefaultMode: &mode, Sources: []core.VolumeProjection{{ServiceAccountToken: &core.ServiceAccountTokenProjection{Audience: "media-agent-runtime-bootstrap", ExpirationSeconds: &expiration, Path: "identity-token"}}}}}}, {Name: "runtime-public", VolumeSource: core.VolumeSource{Secret: &core.SecretVolumeSource{SecretName: s.SharedSecret, DefaultMode: &mode, Items: []core.KeyToPath{{Key: "runtime-public-keys.json", Path: "runtime-public-keys.json"}}}}}}}
+	pod := core.PodSpec{ServiceAccountName: account, AutomountServiceAccountToken: &no, TerminationGracePeriodSeconds: &grace, Containers: []core.Container{{Name: "agent", TerminationMessagePath: "/dev/termination-log", TerminationMessagePolicy: core.TerminationMessageReadFile, Image: s.Image, ImagePullPolicy: core.PullIfNotPresent, Ports: []core.ContainerPort{{Name: "http", Protocol: core.ProtocolTCP, ContainerPort: s.Port}}, Env: env, Resources: core.ResourceRequirements{Requests: core.ResourceList{core.ResourceCPU: cpu, core.ResourceMemory: memory}, Limits: core.ResourceList{core.ResourceCPU: cpu, core.ResourceMemory: memory}}, VolumeMounts: []core.VolumeMount{{Name: "workspace", MountPath: "/workspace"}, {Name: "bootstrap", MountPath: "/var/run/secrets/media-agent", ReadOnly: true}, {Name: "runtime-public", MountPath: "/run/secrets/media-agent", ReadOnly: true}}, StartupProbe: probe(5, 60), ReadinessProbe: probe(5, 3), LivenessProbe: probe(10, 3), SecurityContext: &core.SecurityContext{AllowPrivilegeEscalation: &no, Capabilities: &core.Capabilities{Drop: []core.Capability{"ALL"}}}}}, Volumes: []core.Volume{{Name: "workspace", VolumeSource: core.VolumeSource{PersistentVolumeClaim: &core.PersistentVolumeClaimVolumeSource{ClaimName: s.ClaimName}}}, {Name: "bootstrap", VolumeSource: core.VolumeSource{Projected: &core.ProjectedVolumeSource{DefaultMode: &mode, Sources: []core.VolumeProjection{{ServiceAccountToken: &core.ServiceAccountTokenProjection{Audience: "media-agent-runtime-bootstrap", ExpirationSeconds: &expiration, Path: "identity-token"}}}}}}, {Name: "runtime-public", VolumeSource: core.VolumeSource{Secret: &core.SecretVolumeSource{SecretName: s.SharedSecret, DefaultMode: &mode, Items: []core.KeyToPath{{Key: "runtime-public-keys.json", Path: "runtime-public-keys.json"}}}}}}}
+	if s.AFS != nil {
+		addAFSPod(&pod, s)
+	}
+	return pod
 }
 func sortEnv(values []core.EnvVar) {
 	for i := 0; i < len(values); i++ {

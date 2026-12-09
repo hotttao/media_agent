@@ -5,12 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"github.com/google/uuid"
-	"media_agent/media_agent_gateway/biz/dal"
 	session "media_agent/media_agent_gateway/biz/domain/agent_session"
 	domain "media_agent/media_agent_gateway/biz/domain/agent_task"
 	"strings"
 	"time"
 )
+
+type TxRunner interface {
+	RunInTx(context.Context, func(context.Context) error) error
+}
 
 type WorkspaceAuthorizer interface {
 	AuthorizeWorkspace(context.Context, string, string, string) error
@@ -19,22 +22,28 @@ type TopologyAuthorizer interface {
 	AuthorizeTopology(context.Context, string, string, int64) error
 }
 type CreateCommand struct {
+	Internal bool
+	// TaskID is reserved by a trusted local workflow, never bound from public DTOs.
+	TaskID                                                                                                    string
 	Owner, AuthToken, WorkspaceID, SessionID, Source, SourceResourceID, IdempotencyKey, InputJSON, TopologyID string
 	TopologyVersion                                                                                           int64
 }
 type Service struct {
 	repo       domain.Repository
 	outbox     domain.OutboxRepository
-	tx         dal.TxRunner
+	tx         TxRunner
 	sessions   session.Repository
 	workspaces WorkspaceAuthorizer
 	topologies TopologyAuthorizer
 }
 
-func New(repo domain.Repository, outbox domain.OutboxRepository, tx dal.TxRunner, sessions session.Repository, workspaces WorkspaceAuthorizer, topologies TopologyAuthorizer) *Service {
+func New(repo domain.Repository, outbox domain.OutboxRepository, tx TxRunner, sessions session.Repository, workspaces WorkspaceAuthorizer, topologies TopologyAuthorizer) *Service {
 	return &Service{repo: repo, outbox: outbox, tx: tx, sessions: sessions, workspaces: workspaces, topologies: topologies}
 }
 func (s *Service) Create(ctx context.Context, c CreateCommand) (*domain.Task, error) {
+	if !c.Internal && (c.TaskID != "" || strings.TrimSpace(c.Source) == "agent_call" || strings.TrimSpace(c.Source) == "agent_call_result") {
+		return nil, domain.ErrForbidden
+	}
 	if strings.TrimSpace(c.Owner) == "" {
 		return nil, fmt.Errorf("owner is required")
 	}
@@ -72,8 +81,14 @@ func (s *Service) Create(ctx context.Context, c CreateCommand) (*domain.Task, er
 			return nil, fmt.Errorf("%w: topology version is not allowed for workspace", domain.ErrConflict)
 		}
 	}
+	taskID := c.TaskID
+	if taskID == "" {
+		taskID = uuid.NewString()
+	} else if _, e := uuid.Parse(taskID); e != nil {
+		return nil, domain.ErrConflict
+	}
 	now := time.Now().UTC()
-	v := &domain.Task{ID: uuid.NewString(), WorkspaceID: workspace, RequestedBy: c.Owner, SessionID: strings.TrimSpace(c.SessionID), TopologyID: topologyID, TopologyVersion: topologyVersion, Source: source, SourceResourceID: sourceID, IdempotencyKey: key, InputJSON: input, Status: domain.StatusQueued, CreatedAt: now, UpdatedAt: now}
+	v := &domain.Task{ID: taskID, WorkspaceID: workspace, RequestedBy: c.Owner, SessionID: strings.TrimSpace(c.SessionID), TopologyID: topologyID, TopologyVersion: topologyVersion, Source: source, SourceResourceID: sourceID, IdempotencyKey: key, InputJSON: input, Status: domain.StatusQueued, CreatedAt: now, UpdatedAt: now}
 	err = s.tx.RunInTx(ctx, func(tx context.Context) error {
 		if err := s.repo.Create(tx, v); err != nil {
 			return err

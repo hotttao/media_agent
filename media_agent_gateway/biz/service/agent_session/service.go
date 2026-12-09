@@ -55,6 +55,21 @@ func (s *Service) Create(ctx context.Context, userID, workspaceID, title, authTo
 	return created, nil
 }
 
+// Prepare resolves and authorizes a target outside the persistence transaction.
+// The workflow persists the returned registration together with its business
+// source and Task; a failed transaction leaves no orphan Session.
+func (s *Service) Prepare(ctx context.Context, userID, workspaceID, title, token string) (*domain.Session, error) {
+	config, err := s.contexts.Resolve(ctx, userID, workspaceID, token)
+	if err != nil {
+		return nil, err
+	}
+	created := newSession(userID, title, config)
+	if _, err := s.EnsureToken(ctx, created, false); err != nil {
+		return nil, err
+	}
+	return created, nil
+}
+
 func (s *Service) DefaultSession(ctx context.Context, userID string) (*domain.Session, error) {
 	found, err := s.repo.FindLatestUsable(ctx, userID)
 	if err == nil {

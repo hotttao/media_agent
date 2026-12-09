@@ -15,6 +15,7 @@ from adapter.biz.domain.runtime_session.errors import (
     InvalidRuntimeSession,
     InvalidTurn,
     RuntimeSessionNotFound,
+    RuntimeSessionPaused,
 )
 from adapter.biz.service.runtime_session.command import RegisterRuntimeSession, SubmitTurn
 from adapter.biz.workflow.execute_turn_flow import RuntimeCredentials
@@ -79,10 +80,16 @@ def build_runtime_session_router() -> APIRouter:
         session_id: str,
         service: RuntimeSessionServiceDep,
         limit: int = Query(default=200, ge=1, le=1000),
+        turn_id: str | None = Query(default=None, min_length=1),
+        after_sequence: int = Query(default=0, ge=0),
     ) -> list[MessageResponse]:
         try:
-            values = await service.list_messages(session_id, limit=limit)
+            values = await service.list_messages(
+                session_id, limit=limit, turn_id=turn_id, after_sequence=after_sequence
+            )
             return [_message_response(value) for value in values]
+        except InvalidTurn as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
         except RuntimeSessionNotFound as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
 
@@ -103,10 +110,23 @@ def build_runtime_session_router() -> APIRouter:
             return _turn_response(await flow.submit(command, credentials))
         except RuntimeSessionNotFound as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
+        except RuntimeSessionPaused as error:
+            raise HTTPException(
+                status_code=423, detail={"code": "runtime_session_paused"}
+            ) from error
         except InvalidTurn as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         except ContextVersionConflict as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @router.get("/{session_id}/submissions/{idempotency_key}", response_model=TurnResponse)
+    async def find_submission(
+        session_id: str, idempotency_key: str, service: RuntimeSessionServiceDep
+    ) -> TurnResponse:
+        try:
+            return _turn_response(await service.find_submission(session_id, idempotency_key))
+        except (RuntimeSessionNotFound, InvalidTurn) as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
 
     @router.get("/{session_id}/turns/{turn_id}", response_model=TurnResponse)
     async def get_turn(

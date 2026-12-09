@@ -1,72 +1,81 @@
 ---
 name: afs_binding
-description: 平台对第三方 AFS 的配置引用与状态投影
+description: 共享目录的业务授权、Workspace 挂载选择与外部状态投影
 dependencies:
-    - workspace
+  - workspace
 related_workflow:
-    - workspace_lifecycle
-    - runtime_context_assembly
+  - shared_mount_reconciliation
+  - teamwork_project_lifecycle
 ---
 
 ## 一句话职责
 
-AFS Binding 负责 Workspace 与第三方 AFS 能力的绑定、分享配置和平台侧状态投影。
+AFS Binding 拥有共享目录的业务归属、授权和挂载期望；外部 AFS 拥有目录凭据校验、文件字节与 FUSE I/O。
 
 ## 边界
 
 ### 做什么
-- 维护 Workspace AFS Binding 与分享成员。
-- 调用原有 AFS 接口并保存必要状态投影。
-- 对账外部状态并暴露控制面查询。
+- 管理 Workspace-owned 共享目录、名称、权限上限、显式 Workspace 挂载和状态观测。
+- 通过应用 Workflow 创建/复用外部目录、调度挂载/卸载并恢复漂移。
+- 区分共享撤销、成员访问撤销、运行挂载卸载和物理文件删除。
 
 ### 不做什么
-- 不复制 AFS 内部对象模型。
-- 不修改 `afs-controller` 或 `afs-sidecar` 代码。
-- 不改变原 Control Plane 使用 AFS 的交互语义。
+- 不复制 AFS 内部文件/目录树或修改第三方 AFS 代码。
+- 不把调用成功、发送 Unmount 或删除平台行解释成字节已删除/凭据已永久失效。
+- 不把共享目录、Workspace 的 /workspace 私有运行目录、Memory Store 混为一物。
 
 ## 能力清单
 
 | 能力 | 说明 | 对外接口/函数 |
 |:---|:---|:---|
-| 管理绑定 | 创建、查询和删除 AFS Binding | `AfsShareService.Create/List/Delete` |
-| 管理成员 | 维护 AFS 分享成员投影 | `ListMembers/AddMember/RemoveMember` |
-| 对账状态 | 刷新第三方 AFS 状态 | `ReconcileAfsBinding` |
+| 既有绑定 | 配置/列表/删除/成员/对账入口 | 现有 AfsBindingService；仅兼容旧外部绑定，不作为原生观测来源 |
+| 分享 | 按 owner Workspace/name 幂等创建或恢复外部目录 | AfsSharingService.ShareDirectory；platform__share_folder |
+| 授权 | 管理 user/team/workspace 的范围上限；project 当前拒绝 | AfsSharingService.PutGrant |
+| 挂载 | 明确目标 Workspace、别名、有效读写权限 | AfsSharingService.MountDirectory；platform__grant_access |
+| 可用列表 | 按当前身份、团队和 Workspace 计算可挂载资源 | AfsSharingService.ListAvailable |
+| 撤销/恢复 | 标记访问失效、卸载、创建未知恢复与后台对账 | RevokeDirectory / ResolveDirectory；内部 Plan / Gateway Apply |
+| 文件浏览 | Agent 在 /mnt/afs/{name} 读写 | 外部 FUSE；本阶段不新增 Web 文件浏览 API |
+
+## 聚合与不变量
+
+| 聚合根 | 包含对象 | 一致性边界 | 核心不变量 |
+|:---|:---|:---|:---|
+| AFSBinding / SharedDirectory | 业务名称、外部目录引用、DirectoryGrant | 一份共享的治理 | owner/name 唯一；外部凭据不作为用户授权 |
+| WorkspaceMount | Binding/目标 Workspace、alias、access、revision | 一项挂载期望 | 权限不超当前 Grant；同 Workspace 的 alias 唯一，不可越界 |
+
+DirectoryGrant 是授权，WorkspaceMount 是资源使用选择，MountObservation 是读模型，不能互相替代。旧 afs_binding_members 的 user/team 不等于 target_workspace_id，不能直接当作 Mount。
+
+- 同一共享目录只能在确认具有共享后端/环境兼容性的 Workspace 间挂载；同样的本地路径字符串不证明是同一存储。
+- 有效写权限为外部目录能力、业务 Grant、WorkspaceMount、当前用户/Actor 授权的交集。public/invoke 权限不能授权把目录挂进他人的 Workspace。
+- 同名重试恢复同一个外部资源；创建意图先入库，外部操作事务外执行。若提供方无幂等创建/查询标签，结果不明确进入 provisioning_unknown，先发现/核对，不能每次重试再创建目录。
+- 业务生命周期 active/revoking/revoked 与实际 mounted/unmount_pending/unknown 分开。先拒绝新授权/启动清单，再卸载；记录各实例结果。
+- 原 AFS RevokeDir 路径用于会话卸载，不能由此承诺密钥永久失效或文件物理删除。强撤销必须由提供方能力与实际验收证明；能力不足时显示未收敛，不返回“所有访问已撤回”。
 
 ## 数据模型
 
-### `afs_bindings`
+迁移 `000029_afs_sharing` 保留既有 `afs_bindings` 和 `afs_binding_members`。原生扩展放在独立表，不推断旧 external_ref 是外部创建成功证据，也不重编码旧记录 ID。各 ID 使用 text 保存 UUID 字符串。
 
-| 字段 | 类型 | 含义 |
+| 表 | 核心字段 | 约束与语义 |
 |:---|:---|:---|
-| id | text PK | 平台 AFS Binding ID |
-| workspace_id | text | 所属 Workspace |
-| external_ref | text | AFS 第三方对象标识 |
-| desired_state | text | 平台期望状态 |
-| observed_state | text | 最近观测到的 AFS 状态 |
-| last_synced_at | timestamptz nullable | 最近对账时间 |
-| version | bigint | 乐观锁版本 |
-| created_at | timestamptz | 创建时间 |
-| updated_at | timestamptz | 最后更新时间 |
+| afs_shared_directories | binding_id、owner_workspace_id、organization_id、environment_id、name、provider_directory_id、permission、operation_id、state、credential_ciphertext、key_version、version、error_code | binding_id 引用旧绑定且 RESTRICT 删除；owner/name 唯一；operation_id 唯一 |
+| afs_directory_grants | id、binding_id、subject_type/subject_id、access、status、revision | binding/subject_type/subject_id 唯一 |
+| afs_workspace_mounts | id、binding_id、workspace_id、name、grant_id、access、state、revision | workspace/name 无条件唯一，包含已撤销挂载 |
+| afs_mount_observations | mount_id、instance_id、incarnation_id、desired_revision、sequence、state、error_code、observed_at | mount/instance/incarnation 主键；拒绝旧 revision/sequence |
 
-### `afs_binding_members`
+原生目录 state 为 pending/creating/unknown/active/revoking/revoked/error。挂载 state 为 active/revoked；观测为 mounted/unmounted/error/unknown，管理读模型另有 pending。共享名和挂载别名仅允许 ASCII 字母、数字、下划线、短横线，首位必须字母或数字，最长 64。
 
-| 字段 | 类型 | 含义 |
-|:---|:---|:---|
-| binding_id | text | 所属 AFS Binding |
-| subject_id | text | 平台用户或团队 ID |
-| subject_type | text | user/team |
-| external_member_ref | text | AFS 侧成员标识 |
-| status | text | pending/active/removed/failed |
-| updated_at | timestamptz | 最后同步时间 |
+撤销后名称和别名继续保留；当前没有释放/复用协议。外部 Unmount 不支持带 revision 的原子隔离，贸然复用可能让旧卸载移除新目录，因此不能承诺确认卸载后自动释放别名。
 
-### UUID 生成规则
+Grant 表预留 project 类型，但用例在尚无权威项目准入端口时明确拒绝。user 授权当前仅接受 owner 自己；team 的当前成员与组织由 Auth 查询。Workspace 挂载仍要求目标管理权，同组织、同共享环境，不因团队成员身份自动获得目标管理权。
 
-平台 Binding 使用 ULID；`external_ref` 完整保留第三方标识，不参与平台 ID 生成。
+## 事件与恢复机制
+
+SharedDirectoryDesiredChanged、WorkspaceMountDesiredChanged 描述授权/期望的业务事实；当前以持久期望表和后台分页扫描恢复，不发布独立消息总线 Outbox 事件。事务先提交期望，再在事务外执行创建、挂载、卸载。观测不能授予权限，用户不能直接提交原生 observed_state。
 
 ## 能力详细说明
 
-### ReconcileAfsBinding
+share/grant/mount/revoke 涉及外部副作用，见 [共享挂载对账](../../../workflow/0015-shared-mount-reconciliation/shared_mount_reconciliation.md)。查询列表无需新 Workflow。AFS 文件读写、缓存一致性、卷访问模式归外部提供方；平台先验证环境能力，不用数据库授权替代 FUSE 的实际只读限制。
 
-1. 读取平台期望状态，事务外调用 AFS 原有接口。
-2. 以外部返回更新 observed_state；失败保留旧投影并记录可重试错误。
-3. 不将外部对象当作平台聚合写入其他表。
+## 关联关系
+
+依赖 Workspace/Runtime Environment 的可信引用与 resource_access；Teamwork 只通过应用 Workflow 请求目录和挂载，不直接写 AFS 表。第三方 AFS/runner 是外部上下文。

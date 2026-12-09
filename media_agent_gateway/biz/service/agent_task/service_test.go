@@ -3,7 +3,6 @@ package agent_task
 import (
 	"context"
 	"errors"
-	"media_agent/media_agent_gateway/biz/dal"
 	session "media_agent/media_agent_gateway/biz/domain/agent_session"
 	domain "media_agent/media_agent_gateway/biz/domain/agent_task"
 	"testing"
@@ -46,7 +45,7 @@ type directTx struct{}
 
 func (directTx) RunInTx(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
-var _ dal.TxRunner = directTx{}
+var _ TxRunner = directTx{}
 
 type fakeSessions struct{ value *session.Session }
 

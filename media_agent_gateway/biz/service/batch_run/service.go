@@ -9,10 +9,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"media_agent/media_agent_gateway/biz/dal"
 	sessiondomain "media_agent/media_agent_gateway/biz/domain/agent_session"
 	domain "media_agent/media_agent_gateway/biz/domain/batch_run"
 )
+
+type TxRunner interface {
+	RunInTx(context.Context, func(context.Context) error) error
+}
 
 type CreateCommand struct {
 	Owner, WorkspaceID, IdempotencyKey string
@@ -22,11 +25,11 @@ type CreateCommand struct {
 type Service struct {
 	repo     domain.Repository
 	outbox   domain.OutboxRepository
-	tx       dal.TxRunner
+	tx       TxRunner
 	sessions sessiondomain.Repository
 }
 
-func New(repo domain.Repository, outbox domain.OutboxRepository, tx dal.TxRunner, sessions sessiondomain.Repository) *Service {
+func New(repo domain.Repository, outbox domain.OutboxRepository, tx TxRunner, sessions sessiondomain.Repository) *Service {
 	return &Service{repo: repo, outbox: outbox, tx: tx, sessions: sessions}
 }
 

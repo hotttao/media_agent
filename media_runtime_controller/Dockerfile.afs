@@ -1,0 +1,10 @@
+# The external provider is pinned; the Go wrapper only repairs stale kernel mounts.
+ARG AFS_PROVIDER_IMAGE=ghcr.io/neutree-ai/afs@sha256:da2c601754469cc3070f52eec5d3bc5e2c0f6abca0ab6690631e1674b2e6844b
+FROM golang:1.26.3 AS builder
+WORKDIR /source
+COPY media_runtime_controller/cmd/afs-sidecar/ ./
+RUN CGO_ENABLED=0 go build -trimpath -o /afs-sidecar main.go
+FROM ${AFS_PROVIDER_IMAGE}
+COPY --from=builder /afs-sidecar /usr/local/bin/afs-sidecar
+ENTRYPOINT ["afs-sidecar"]
+CMD ["/etc/afs/fuse-server.toml"]

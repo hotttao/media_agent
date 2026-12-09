@@ -152,3 +152,9 @@ Agent Configuration 保存 model_protocol、model_name、model_base_url 三项�
 模型名/URL/协议更新递增执行配置版本，旧Session继续使用旧值。URL只允许HTTP(S)绝对地址，不含用户名密码、query、fragment或控制字符；模型名不含控制字符。API Key仍加密托管。模型调用目标不进入企业资源发布正文；执行时经已授权的固定配置查询传递给Runtime。
 
 更新跨配置历史与元数据Release，沿用workspace_creation.Update事务：复制原Prompt/Skill/MCP选择为新配置Release，不自动升级资源。认证只在执行期传递；Runtime不靠环境变量中的另一模型账号作为隐式回退。
+
+### 记忆与指令选择边界
+
+原生 Memory Store 的条目正文是运行期动态事实。Metadata Release 固定 store/挂接指引/权限选择的引用版本，不把整个库的内容复制到每个 Session；实际内容读写继续按当前授权和条目修订执行。旧 external Memory Store 配置保持旧含义，不能无迁移地宣称具备原生内容能力。
+
+Workspace Command 定义与模板覆盖由 command Domain 拥有；显式选择固定有效指令集合及引用版本后，沿本 Domain 的 Metadata Selection/Release 发布。Builder 的批准只取代这次人工确认命令的输入来源，不绕过 expected_version、资源 ACL 或 Session 固定版本规则。

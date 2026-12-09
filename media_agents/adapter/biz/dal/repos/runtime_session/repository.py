@@ -179,13 +179,17 @@ class SqlRuntimeSessionRepository:
         rows = (await current_session().execute(statement)).scalars().all()
         return [_event_to_domain(row) for row in rows]
 
-    async def list_messages(self, session_id: str, limit: int) -> list[Message]:
+    async def list_messages(
+        self, session_id: str, limit: int, *, turn_id: str | None = None, after_sequence: int = 0
+    ) -> list[Message]:
         statement = (
             select(MessageRow)
-            .where(MessageRow.session_id == session_id)
+            .where(MessageRow.session_id == session_id, MessageRow.sequence > after_sequence)
             .order_by(MessageRow.sequence)
             .limit(limit)
         )
+        if turn_id is not None:
+            statement = statement.where(MessageRow.turn_id == turn_id)
         rows = (await current_session().execute(statement)).scalars().all()
         return [_message_to_domain(row) for row in rows]
 

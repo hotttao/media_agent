@@ -18,3 +18,7 @@
 - Topology 创建、更新、删除与 `TeamworkTopologyChanged` Outbox 在同一本地事务提交。
 - 后台 Relay 以至少一次语义向 Gateway 投递；失败不回滚已提交 Topology，并延迟重试。
 - 事件只携带版本准入所需的非敏感事实。
+
+## 2026-12-06 核心机制迁移目标（待 review）
+
+保留同 Workspace Topology；独立增加跨 Workspace TeamworkProject/Roster。项目名单准入、目标 invoke、接收挂载许可分离；Project 资源失败保留 degraded，删除保留历史与已经受理的执行，不复用 topology_version。 本次仅更新设计，未执行代码或数据迁移。

@@ -52,3 +52,18 @@ Runtime Controller 是 Agent 资源创建的环境实现：Gateway 使用 Kubern
 - 资源所属上下文执行最终资源授权。
 
 应用协议跨域协作：Auth/application持有应用信任、Team Grant和MCP Target；Control/workspace持有不可变Application Agent Binding；Gateway复用Session/Turn并签发出站Application Caller。见 [应用访问工作流](media_agent_gateway/workflow/0012-application_access/application_access.md) 与 [Agent绑定工作流](media_control/workflow/0005-application_agent_binding/application_agent_binding.md)。
+
+## 核心机制迁移目标（待 review）
+
+本节是目标边界补充，不表示代码已具备全部能力。[评审入口、源码依据及能力矩阵](CORE-MECHANISMS.md) 覆盖 AFS、Agent Call、Teamwork、Memory Store 和 Builder Mode；[ADR 0019](adr/0019-core-agent-collaboration-boundaries.md) 为 proposed。
+
+| 事实 | 权威上下文 / Domain | 其他上下文 |
+|:---|:---|:---|
+| 共享目录授权、Workspace 挂载期望 | Control / [afs_binding](media_control/domain/0007-afs_binding/afs_binding.md) | Gateway 提供实例绑定；外部 AFS 负责物理文件与卷 |
+| 调用关系、确定结果版本、结果交付 | Gateway / [agent_call](media_agent_gateway/domain/0008-agent_call/agent_call.md) | Agent 继续独占 Turn、Message、Event 与接收凭证 |
+| 跨 Workspace 项目、协调员、名单 | Control / [teamwork](media_control/domain/0006-teamwork/teamwork.md) | Gateway 拥有 Run/SessionLink；现有 Topology 不变 |
+| 原生文本记忆、修订、挂接和整理检查点 | Control / [memory_store](media_control/domain/0011-memory_store/memory_store.md) | Runtime Memory Adapter 提供文件视图；Catalog 仅引用 |
+| 固定业务变更、用户决定、应用凭证 | Control / [change_proposal](media_control/domain/0012-change_proposal/change_proposal.md) | Gateway 提供工具/可靠通知；不复用 AgentRequest |
+| Workspace 命名快捷命令与模板覆盖 | Control / [command](media_control/domain/0013-command/command.md) | Agent 配置选择固定版本，Gateway 适配读取 |
+
+应用编排见全局 Workflow [调用](workflow/0011-agent-call-execution/agent_call_execution.md)、[协作](workflow/0012-teamwork-project-lifecycle/teamwork_project_lifecycle.md)、[审批](workflow/0013-approved-change-application/approved_change_application.md)、[反思](workflow/0014-memory-reflection/memory_reflection.md)、[挂载](workflow/0015-shared-mount-reconciliation/shared_mount_reconciliation.md)。Workflow 不拥有领域表，也不改变媒体工作流与 Conductor 的职责。

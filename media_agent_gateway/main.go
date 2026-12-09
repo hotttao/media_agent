@@ -5,6 +5,7 @@ import (
 	"log"
 	"media_agent/hertz_infra/authn/appcredential"
 	"media_agent/hertz_infra/authn/applicationcaller"
+	afsruntimehandler "media_agent/media_agent_gateway/biz/handler/afs_runtime"
 	callerhandler "media_agent/media_agent_gateway/biz/handler/application_caller"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	"media_agent/hertz_infra/serverhertz"
 	"media_agent/hertz_infra/sessioncredential"
 	"media_agent/media_agent_gateway/biz/dal"
+	callrepo "media_agent/media_agent_gateway/biz/dal/repo/agent_call"
 	instancerepo "media_agent/media_agent_gateway/biz/dal/repo/agent_instance"
 	repo "media_agent/media_agent_gateway/biz/dal/repo/agent_session"
 	taskrepo "media_agent/media_agent_gateway/biz/dal/repo/agent_task"
@@ -47,6 +49,7 @@ import (
 	"media_agent/media_agent_gateway/biz/shared/riverqueue"
 	"media_agent/media_agent_gateway/biz/shared/sessionevents"
 	"media_agent/media_agent_gateway/biz/workflow"
+	callflow "media_agent/media_agent_gateway/biz/workflow/agent_call"
 	taskdispatch "media_agent/media_agent_gateway/biz/workflow/agent_task_dispatch"
 	batchdispatch "media_agent/media_agent_gateway/biz/workflow/batch_run_dispatch"
 	teamworkchange "media_agent/media_agent_gateway/biz/workflow/teamwork_runtime_change"
@@ -197,10 +200,22 @@ func main() {
 			workloadhandler.Configure(provisioning)
 			routing.WithProvisioner(provisioning)
 			metadataFlow.WithMembership(provisioning)
+			if afsCfg := cfg.GetAgentAfs(); afsCfg.GetEnabled() {
+				if afsCfg.GetEnvironmentId() != runtimeCfg.GetEnvironmentId() || afsCfg.GetControllerAddress() == "" || afsCfg.GetGatewayCredential() == "" {
+					log.Fatal("invalid AFS Gateway configuration")
+				}
+				afsruntimehandler.Configure(&workflow.AFSRuntime{EnvironmentID: runtimeCfg.GetEnvironmentId(), Membership: provisioning, Instances: instances, Native: native, Plans: sharedclient.AFSControl{BaseURL: os.Getenv("MEDIA_CONTROL_URL"), ServiceToken: internalToken, GatewayCredential: afsCfg.GetGatewayCredential()}, Fuse: sharedclient.AFSFuse{ControllerAddress: afsRuntimeAddress(afsCfg.GetControllerAddress(), afsCfg.GetRuntimeControllerAddress()), Port: int(afsCfg.GetFusePort())}})
+			}
+
 		}
 		metadataFlow.WithNativeGuard(routing)
 	}
 
+	taskApplication := taskservice.New(taskStore, taskStore, txRunner, store, control, teamworkStore)
+	agentCalls := &callflow.Workflow{Calls: callrepo.New(db), Sessions: sessionService, Registrations: store, Tasks: taskApplication, Authority: agentAuthority, Tx: txRunner}
+	if cfg.GetAgentAfs().GetEnabled() && (!cfg.GetAgentRuntime().GetEnabled() || !cfg.GetAgentWorkload().GetEnabled()) {
+		log.Fatal("AFS requires verified native runtime and workload provisioning")
+	}
 	catalogApplication := catalogservice.New(catalogrepo.New(db), txRunner, cfg.GetAgentMcp().GetAllowedUpstreamHosts())
 	cataloghandler.Configure(catalogApplication, nil)
 	cataloghandler.ConfigureManagement(&workflow.MCPCatalogManagement{Catalog: catalogApplication, Facts: resourceaccess.New(os.Getenv("MEDIA_AUTH_URL"), os.Getenv("MEDIA_AUTH_INTERNAL_TOKEN"), nil)})
@@ -224,6 +239,10 @@ func main() {
 		}
 		identity := workflow.NewMCPIdentity(sessionService, credentialVerifier, agentAuthority, execution)
 		gateway := workflow.NewMCPGateway(identity, catalogApplication, access, sharedclient.MCPUpstream{}, credentialKeys, sharedclient.NewMetadataControlClient(os.Getenv("MEDIA_CONTROL_URL"), internalToken, cfg.GetAgentMetadata().GetGatewayCredential()))
+		gateway.WithAgentCalls(agentCalls)
+		if cfg.GetAgentAfs().GetEnabled() {
+			gateway.WithAFS(sharedclient.AFSControl{BaseURL: os.Getenv("MEDIA_CONTROL_URL"), ServiceToken: internalToken, GatewayCredential: cfg.GetAgentAfs().GetGatewayCredential()})
+		}
 		if path := os.Getenv("APPLICATION_CALLER_SIGNING_KEY_FILE"); path != "" {
 			signer, e := applicationcaller.Load(path, os.Getenv("APPLICATION_CALLER_ISSUER"))
 			if e != nil {
@@ -253,7 +272,6 @@ func main() {
 		cataloghandler.Configure(catalogApplication, mcpprotocol.WithOrigins(mcpprotocol.NewHandler(cataloghandler.ProtocolFactory(identity, gateway)), cfg.GetMediaMcp().GetAllowedOrigins()))
 	}
 
-	taskApplication := taskservice.New(taskStore, taskStore, txRunner, store, control, teamworkStore)
 	batchApplication := batchservice.New(batchStore, batchStore, txRunner, store)
 	taskDispatcher := taskdispatch.NewDispatcher(taskStore, taskStore, txRunner, sessionService, runtimes)
 	if routing != nil {
@@ -289,6 +307,7 @@ func main() {
 		}
 	}()
 	go taskdispatch.NewLoops(taskdispatch.NewRelay(taskStore, taskQueue), taskDispatcher, time.Second).Run(dispatchCtx)
+	go (&callflow.Reconciler{Workflow: agentCalls, Runtimes: runtimes, Routing: routing}).Run(dispatchCtx)
 	go batchdispatch.NewLoops(batchdispatch.NewRelay(batchStore, taskQueue), batchdispatch.NewProjector(taskStore, batchStore, txRunner), time.Second).Run(dispatchCtx)
 	taskhandler.Configure(taskApplication)
 	batchhandler.Configure(batchApplication)
@@ -350,4 +369,11 @@ func resolveDefaultLogDir(appName string) string {
 		}
 		dir = parent
 	}
+}
+
+func afsRuntimeAddress(provider, runtime string) string {
+	if runtime != "" {
+		return runtime
+	}
+	return provider
 }

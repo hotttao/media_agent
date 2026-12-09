@@ -72,3 +72,11 @@ Agent Task 负责一次异步 Agent 执行请求的持久化、调度、取消�
 2. 事务外使用 `task_id` 作为幂等键向 Agent 提交 Turn；Agent 决定立即执行或进入持久化 FIFO。
 3. Agent 接受后保存唯一 `turn_id` 并进入 waiting_turn，不占用数据库事务等待执行。
 4. 有界 Reconciler 通过 Agent GetTurn 权威查询按 task ID 与 turn ID 幂等收敛；重复查询和晚到结果不覆盖终态。
+
+## 核心机制的任务接入（目标扩展）
+
+Agent Call 的子执行、父结果输入、Builder 决定续接及 Reflection 复用本 Domain，不另建业务执行队列。AgentTaskSettled 目标事件与 Task 终态及结果引用同事务进入 Outbox，由 Call/Reflection Workflow 幂等消费；Session Event Bus 仅作提示。
+
+Task 的 source/source_resource_id 关联业务来源，不能接受普通调用方伪造可信结果来源。call dispatch、result batch、proposal decision、reflection window 各使用稳定来源键；超时先查该键的 Task/Agent 接收凭证，不生成新任务重跑模型。
+
+支持带 provenance 的接收协议后，已作为 tool_result 接受的 Call Result 可使交付 Task 以对应 receipt 结束，不再要求另起 Turn。该协议尚未实现；不能把现有 dispatcher 只接受 turn_id 的行为描述成已经支持上述回执。

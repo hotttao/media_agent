@@ -53,6 +53,8 @@ paths:
             schema:
               $ref: '#/components/schemas/SubmitTurnRequest'
       responses:
+        '423':
+          description: Session paused; retry the same key after explicit resume
         '202':
           description: Turn accepted and persisted
           content:
@@ -110,6 +112,18 @@ paths:
           minimum: 1
           maximum: 1000
           default: 200
+      - in: query
+        name: turn_id
+        description: Restrict to the exact Turn belonging to this Session
+        schema:
+          type: string
+          minLength: 1
+      - in: query
+        name: after_sequence
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
       responses:
         '200':
           description: Stable Message history ordered by Message sequence
@@ -121,6 +135,26 @@ paths:
                   $ref: '#/components/schemas/MessageResponse'
         '404':
           description: Runtime Session not found
+  /api/v1/runtime-sessions/{session_id}/submissions/{idempotency_key}:
+    get:
+      operationId: findRuntimeSubmission
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema: {type: string}
+      - in: path
+        name: idempotency_key
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Exactly the accepted Turn for this Session and submission key
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TurnResponse'}
+        '404':
+          description: No accepted submission is currently visible; not proof no request is in flight
   /api/v1/runtime-sessions/{session_id}/turns/{turn_id}:
     get:
       operationId: getTurn

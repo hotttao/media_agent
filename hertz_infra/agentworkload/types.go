@@ -7,8 +7,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 )
 
 const APIVersion = "runtime.media-agent.io/v1alpha1"
@@ -27,7 +30,15 @@ var ErrConflict = errors.New("native resource belongs to another workload")
 var id = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$`)
 var name = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,62}$`)
 
+type AFS struct {
+	Image             string `json:"image"`
+	ControllerAddress string `json:"controllerAddress"`
+	StorageClaim      string `json:"storageClaim,omitempty"`
+	Port              int32  `json:"port"`
+}
+
 type Spec struct {
+	AFS              *AFS   `json:"afs,omitempty"`
 	SessionExchange  string `json:"sessionExchange,omitempty"`
 	MetadataExchange string `json:"metadataExchange,omitempty"`
 	Driver           string `json:"driver"`
@@ -57,6 +68,13 @@ func (s Spec) Labels() map[string]string {
 	return map[string]string{WorkspaceLabel: s.WorkspaceID, ConfigLabel: s.AgentConfigID, EnvironmentLabel: s.EnvironmentID, AgentTypeLabel: s.AgentType}
 }
 func (s Spec) Validate() error {
+	if s.AFS != nil {
+		host, port, e := net.SplitHostPort(s.AFS.ControllerAddress)
+		n, numberErr := strconv.Atoi(port)
+		if e != nil || numberErr != nil || host == "" || strings.ContainsAny(host, "/ \t\r\n") || n < 1 || n > 65535 || s.AFS.Image == "" || s.AFS.Port < 1 || s.AFS.Port > 65535 || s.AFS.Port == s.Port || s.Driver == "kubernetes" && !name.MatchString(s.AFS.StorageClaim) {
+			return ErrInvalid
+		}
+	}
 	u, e := url.Parse(s.GatewayURL)
 	if len(s.SessionExchange) > 255 || len(s.MetadataExchange) > 255 || s.Driver != "kubernetes" && s.Driver != "docker" || s.Driver == "kubernetes" && !name.MatchString(s.Namespace) || !id.MatchString(s.WorkspaceID) || !id.MatchString(s.AgentConfigID) || !id.MatchString(s.EnvironmentID) || s.AgentType != "codex" && s.AgentType != "claude-code" && s.AgentType != "goose" || s.Image == "" || s.Replicas < 0 || s.Replicas > 64 || s.Port < 1 || s.Port > 65535 || !name.MatchString(s.ClaimName) || !name.MatchString(s.IdentitySecret) || !name.MatchString(s.SharedSecret) || e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return ErrInvalid
@@ -69,6 +87,9 @@ func (s Spec) Object() map[string]any {
 	json.Unmarshal(body, &result)
 	result["replicas"] = int64(s.Replicas)
 	result["port"] = int64(s.Port)
+	if s.AFS != nil {
+		result["afs"].(map[string]any)["port"] = int64(s.AFS.Port)
+	}
 	return result
 }
 func Decode(value any) (Spec, error) {
@@ -82,4 +103,13 @@ func Decode(value any) (Spec, error) {
 		return s, ErrInvalid
 	}
 	return s, s.Validate()
+}
+
+// Equal compares the optional runtime extension by value, including across
+// independent JSON decodes at the Control/Gateway/native boundaries.
+func (s Spec) Equal(other Spec) bool {
+	a, b := s.AFS, other.AFS
+	s.AFS = nil
+	other.AFS = nil
+	return s == other && (a == nil && b == nil || a != nil && b != nil && *a == *b)
 }

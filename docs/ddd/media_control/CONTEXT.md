@@ -65,7 +65,7 @@ _禁用替代词_：RabbitMQ ACK、Desired Configuration、Turn Status
 _禁用替代词_：Platform Prompt、User Message
 
 **Agent Catalog Item（Agent 目录项）**:
-可被 Agent Configuration 引用的 Prompt、Agent Template、Skill、Provider、Credential Reference 或 Memory Store 定义。
+可被 Agent Configuration 引用的 Prompt、Agent Template、Skill、Provider、Credential Reference 或 Memory Store 的配置引用。
 _禁用替代词_：Plugin、MCP Definition
 
 **Agent Resource Library（Agent 资源库）**:
@@ -119,3 +119,53 @@ _禁用替代词_：企业资源、CredentialReference、模型本身。
 **Application Agent Binding（应用Agent绑定）**:
 应用、托管用户、部门与应用内Agent名称共同确定的稳定Workspace和Agent配置关联。
 _禁用替代词_：Application User、Session、Agent Type
+
+## 核心协作机制
+
+**Shared Directory（共享目录）**:
+由一个 Workspace 管理、可授予其他 Workspace 访问的文件集合；文件字节由外部 AFS 持有。
+_禁用替代词_：Workspace Runtime Directory、Memory Store、AFS Controller Directory
+
+**Directory Grant（目录授权）**:
+共享目录向用户、部门、Workspace 或协作范围声明的访问权限上限，不等同于已建立挂载。
+_禁用替代词_：Workspace Mount、Team Membership
+
+**Workspace Mount（工作空间挂载）**:
+一个 Workspace 对共享目录的访问选择，包含路径别名、权限及独立生效状态。
+_禁用替代词_：Directory Grant、Runtime Volume、Session Attachment
+
+**Teamwork Project（协作项目）**:
+具有所有者、协调员 Workspace、成员名单和共享资源引用的持续协作范围；它不代表一次执行。
+_禁用替代词_：Team、Workspace、Teamwork Topology、Agent Task、Job
+
+**Project Roster（项目名单）**:
+Teamwork Project 中具有稳定身份的 Workspace 成员集合及其协作角色。
+_禁用替代词_：Topology Member、Organization Membership、Authorization Token
+
+**Memory Store（记忆库）**:
+长期记忆的业务资源；原生文本库持有按路径组织的内容和修订，外部连接类型持有受控配置引用，不等同于一次 Session 的历史。
+_禁用替代词_：Memory Configuration、AFS Shared Directory、Vector Database、Session History
+
+**Memory Entry（记忆条目）**:
+记忆库内具有稳定身份和当前路径的文本内容，及其不可变修订历史。
+_禁用替代词_：Message、File Cache、Prompt Version
+
+**Memory Attachment（记忆挂接）**:
+Workspace 对某个 Memory Store 的持久访问选择及读写权限，可被运行实例投影为文件视图。
+_禁用替代词_：Store Ownership、Memory Entry、Session Context
+
+**Reflection Run（记忆整理运行）**:
+针对某个记忆库固定活动时间窗口的整理运行，可包含明确区分的执行尝试；处理进度与变更是否获批是不同事实。
+_禁用替代词_：Agent Turn、Schedule Trigger、Memory Version
+
+**Change Proposal（变更提议）**:
+Agent 提交、等待具备资源管理权限的人确认的不可变业务命令及其授权和执行结果。
+_禁用替代词_：Agent Request、Tool Permission、Chat Message、Metadata Release
+
+**Workspace Command（工作空间指令）**:
+Workspace 内具有名称和明确 Prompt 来源的可复用交互指令，或对模板指令的本地启停选择。
+_禁用替代词_：Shell Command、MCP Tool、Agent Task
+
+**Workspace Invocation Grant（工作空间调用授权）**:
+目标资源所有者授予指定调用主体的受限 Agent 调用权限，独立于读取 Workspace 配置的权限。
+_禁用替代词_：Public Visibility、Workspace Manage、Session Token

@@ -58,3 +58,10 @@ class ExecutionCredentialsRejected(RuntimeSessionError):
 
 class ModelAuthenticationRequired(RuntimeSessionError):
     """The selected model connection is unavailable or revoked."""
+
+
+class RuntimeSessionPaused(InvalidTurn):
+    """Input is temporarily locked until an explicit resume."""
+
+    def __init__(self) -> None:
+        super().__init__("runtime_session_paused")

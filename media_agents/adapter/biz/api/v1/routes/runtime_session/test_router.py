@@ -59,7 +59,14 @@ class FakeService:
         )
         return [event] if after_sequence < 2 and limit > 0 else []
 
-    async def list_messages(self, session_id: str, *, limit: int = 200) -> list[Message]:
+    async def list_messages(
+        self,
+        session_id: str,
+        *,
+        limit: int = 200,
+        turn_id: str | None = None,
+        after_sequence: int = 0,
+    ) -> list[Message]:
         await self.get(session_id)
         return [
             Message(

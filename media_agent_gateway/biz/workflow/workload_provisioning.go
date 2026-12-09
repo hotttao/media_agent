@@ -61,7 +61,7 @@ func (w *WorkloadProvisioning) Ensure(ctx context.Context, user, workspace strin
 	}
 	approved := state.Spec
 	approved.Replicas = target.Spec.Replicas
-	if approved != target.Spec {
+	if !approved.Equal(target.Spec) {
 		return ErrWorkloadConflict
 	}
 	if state.Spec.AgentConfigID != target.Spec.AgentConfigID {
@@ -74,6 +74,9 @@ func (w *WorkloadProvisioning) Ensure(ctx context.Context, user, workspace strin
 		return ErrWorkloadConflict
 	}
 	if state.Version == target.Version && state.Spec.Replicas == target.Spec.Replicas {
+		if state.Spec.Driver == "docker" && state.Spec.AFS != nil && state.ReadyReplicas < state.Spec.Replicas {
+			return w.Resources.Save(ctx, state)
+		}
 		return nil
 	}
 	if target.Spec.Replicas >= state.Spec.Replicas {
@@ -382,4 +385,67 @@ func (w *WorkloadProvisioning) Scale(ctx context.Context, user, ws, key string, 
 		return ErrWorkloadConflict
 	}
 	return w.Ensure(ctx, user, ws)
+}
+
+// AFSMembership includes live draining/retiring instances, not only desired
+// ordinals. A zero replica target alone cannot prove old mounts disappeared.
+func (w *WorkloadProvisioning) AFSMembership(ctx context.Context, workspace string) ([]client.MetadataInstance, bool, error) {
+	cursor := ""
+	for {
+		targets, next, e := w.Control.List(ctx, cursor)
+		if e != nil {
+			return nil, false, e
+		}
+		for _, target := range targets {
+			if target.Spec.WorkspaceID != workspace || target.Spec.EnvironmentID != w.EnvironmentID {
+				continue
+			}
+			current, e := w.Control.Ensure(ctx, target.OwnerUserID, workspace)
+			if e != nil {
+				return nil, false, e
+			}
+			state, e := w.Resources.Read(ctx, current.Spec)
+			complete := e == nil && state != nil && state.Settled && state.Spec.Replicas == current.Spec.Replicas && state.ReadyReplicas == current.Spec.Replicas
+			if e != nil && !errors.Is(e, client.ErrWorkloadAbsent) {
+				return nil, false, e
+			}
+			if errors.Is(e, client.ErrWorkloadAbsent) && current.Spec.Replicas == 0 {
+				complete = true
+			}
+			rows, e := w.Instances.List(ctx, current.Spec.EnvironmentID, workspace, current.Spec.AgentConfigID)
+			if e != nil {
+				return nil, false, e
+			}
+			out := []client.MetadataInstance{}
+			seen := map[string]bool{}
+			for _, row := range rows {
+				facts, observeErr := w.Native.Observe(ctx, row)
+				v := client.MetadataInstance{WorkspaceID: workspace, AgentConfigID: row.AgentConfigID, ReplicaID: row.ReplicaID, Admission: row.Admission}
+				if observeErr == nil && facts.Running && facts.Generation == row.ResourceGeneration && facts.Locator.ResourceUID == row.ResourceUID {
+					v.IncarnationID = row.IncarnationID
+					seen[row.ReplicaID] = true
+					out = append(out, v)
+					continue
+				}
+				stopped, stopErr := w.Native.Terminated(ctx, row)
+				if stopErr == nil && stopped {
+					continue
+				}
+				complete = false
+				out = append(out, v)
+			}
+			for ordinal := int32(0); ordinal < current.Spec.Replicas; ordinal++ {
+				id := strconv.Itoa(int(ordinal))
+				if !seen[id] {
+					complete = false
+					out = append(out, client.MetadataInstance{WorkspaceID: workspace, AgentConfigID: current.Spec.AgentConfigID, ReplicaID: id, Admission: "pending"})
+				}
+			}
+			return out, complete, nil
+		}
+		if next == "" {
+			return nil, false, ErrWorkloadAbsent
+		}
+		cursor = next
+	}
 }
