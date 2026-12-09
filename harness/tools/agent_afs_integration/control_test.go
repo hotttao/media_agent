@@ -183,6 +183,10 @@ func TestControlHTTPAuthorizationProvisioningAndAllIncarnations(t *testing.T) {
 	if created.State != "pending" {
 		t.Fatal("creation pretended to mount")
 	}
+	if exists, e := store.HasWorkspaceResources(ctx, workspace); e != nil || !exists {
+		t.Fatal("native resource cleanup guard failed", e)
+	}
+
 	second, _, e := client.ShareDirectory(ctx, &pb.ShareRequest{WorkspaceId: workspace, Name: "requirements", RequestKey: "same-name-retry"})
 	if e != nil || second.Id != created.Id {
 		t.Fatal("duplicate share", e)
@@ -280,4 +284,21 @@ func TestControlHTTPAuthorizationProvisioningAndAllIncarnations(t *testing.T) {
 	if _, e = w.ResolveUnknown(ctx, owner, unknown.BindingID, "discovered-dir", "private-directory-key", unknown.Version); e != nil {
 		t.Fatal(e)
 	}
+	// Logical exit prevents fresh plans immediately, then revokes and confirms every mount.
+	if e = db.Exec("UPDATE workspaces SET desired_state='deleting',version=version+1 WHERE id=?", workspace).Error; e != nil {
+		t.Fatal(e)
+	}
+	if done, e := w.CleanupWorkspace(ctx, workspace); e != nil || done {
+		t.Fatal("cleanup pretended to have confirmed runtime unmount", e)
+	}
+	if _, e = w.Share(ctx, flow.ShareCommand{Owner: owner, WorkspaceID: workspace, Name: "late", RequestKey: "late"}); e == nil {
+		t.Fatal("deleting workspace accepted new share")
+	}
+	if e = reconciler.Reconcile(ctx, 100); e != nil {
+		t.Fatal(e)
+	}
+	if done, e := w.CleanupWorkspace(ctx, workspace); e != nil || !done {
+		t.Fatal("workspace AFS cleanup did not converge", e)
+	}
+
 }

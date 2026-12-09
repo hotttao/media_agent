@@ -26,6 +26,8 @@ const (
 )
 
 type Session struct {
+	InitiatorUserID, RootCallerWorkspaceID, InvocationGrantID                                                                      string
+	InvocationGrantRevision                                                                                                        int64
 	ID, UserID, WorkspaceID, AgentID, AgentType, Title, Status, AgentConfigID, MetadataTargetContextVersion                        string
 	EnvironmentID, ReplicaID, IncarnationID, BindingPhase, TransferID, TargetReplicaID, TargetIncarnationID, TokenHash, TokenKeyID string
 	BindingVersion, ExecutionEpoch, ExpectedExecutionEpoch                                                                         int64

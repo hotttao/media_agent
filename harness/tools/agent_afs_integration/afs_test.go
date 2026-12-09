@@ -117,10 +117,12 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 	policy := native.Policy{EnvironmentID: "afs-" + suffix, Network: network, Root: filepath.Join(root, "workloads"), PublicKeysFile: public, DatabaseURL: "fixture", RabbitURL: "fixture", SharedSecret: "shared", Images: map[string]string{"codex": providerImage}, Command: []string{"sh", "-c", "exec sleep 3600"}, HealthCommand: []string{"CMD", "sh", "-c", "test -d /mnt/afs"}, AFSImage: image, AFSBackendRoot: backend, AFSControllerAddress: controllerName + ":9100"}
 	svc := native.Service{Engine: native.NewEngine("/var/run/docker.sock"), Policy: policy}
 	var agents []string
+	var specs []contract.Spec
 	for i := 0; i < 2; i++ {
 		workspace := fmt.Sprintf("ws-%s-%d", suffix, i)
 		name := contract.Name(policy.EnvironmentID, workspace)
 		spec := contract.Spec{Driver: "docker", EnvironmentID: policy.EnvironmentID, WorkspaceID: workspace, AgentConfigID: "cfg-" + workspace, AgentType: "codex", Image: providerImage, Replicas: 1, Port: 3001, ClaimName: name + "-workspace", IdentitySecret: name + "-identity", StorageSize: "1Gi", CPU: "100m", Memory: "128Mi", GatewayURL: "http://fixture:8006", SharedSecret: "shared", AFS: &contract.AFS{Image: image, ControllerAddress: controllerName + ":9100", Port: 9101}}
+		specs = append(specs, spec)
 		names = append(names, name, name+"-afs")
 		agents = append(agents, name)
 		if _, e = svc.Ensure(ctx, native.State{Spec: spec, Version: 1}, "", "fixture", false); e != nil {
@@ -173,4 +175,17 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 	if got := docker(t, "exec", agents[0], "cat", "/mnt/afs/requirements/spec.md"); got != "shared bytes" {
 		t.Fatal("unmount deleted physical content", got)
 	}
+	if done, e := svc.Retire(ctx, specs[1]); e != nil || !done {
+		t.Fatal("runtime retirement failed", e)
+	}
+	if done, e := svc.Retire(ctx, specs[1]); e != nil || !done {
+		t.Fatal("runtime retirement was not idempotent", e)
+	}
+	if _, e := svc.Ensure(ctx, native.State{Spec: specs[1], Version: 1}, "", "fixture", false); e == nil {
+		t.Fatal("stale creation resurrected retired runtime")
+	}
+	if got := docker(t, "exec", agents[0], "cat", "/mnt/afs/requirements/spec.md"); got != "shared bytes" {
+		t.Fatal("retirement removed shared bytes")
+	}
+
 }

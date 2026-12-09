@@ -67,3 +67,5 @@ Runtime Controller 是 Agent 资源创建的环境实现：Gateway 使用 Kubern
 | Workspace 命名快捷命令与模板覆盖 | Control / [command](media_control/domain/0013-command/command.md) | Agent 配置选择固定版本，Gateway 适配读取 |
 
 应用编排见全局 Workflow [调用](workflow/0011-agent-call-execution/agent_call_execution.md)、[协作](workflow/0012-teamwork-project-lifecycle/teamwork_project_lifecycle.md)、[审批](workflow/0013-approved-change-application/approved_change_application.md)、[反思](workflow/0014-memory-reflection/memory_reflection.md)、[挂载](workflow/0015-shared-mount-reconciliation/shared_mount_reconciliation.md)。Workflow 不拥有领域表，也不改变媒体工作流与 Conductor 的职责。
+
+Workspace Invocation Grant 与 Workspace Retirement 归 Control 的 Workspace；Invocation Initiator 与 Execution Principal 归 Gateway 的调用/会话语言，跨服务协作见 [退出与授权工作流](workflow/0016-workspace-access-lifecycle/workspace_access_lifecycle.md)。

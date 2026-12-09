@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"log"
+	contract "media_agent/hertz_infra/agentworkload"
 	"media_agent/hertz_infra/authn/appcredential"
 	"media_agent/hertz_infra/authn/applicationcaller"
 	afsruntimehandler "media_agent/media_agent_gateway/biz/handler/afs_runtime"
 	callerhandler "media_agent/media_agent_gateway/biz/handler/application_caller"
+	lifecyclehandler "media_agent/media_agent_gateway/biz/handler/workspace_lifecycle"
 	"os"
 	"path/filepath"
 	"time"
@@ -142,7 +144,8 @@ func main() {
 		AgentID:     envOr("DEFAULT_AGENT_ID", "codex"),
 	}
 	control := &sharedclient.Control{BaseURL: envOr("MEDIA_CONTROL_URL", "http://127.0.0.1:8007"), ServiceToken: envOr("CONTROL_INTERNAL_TOKEN", ""), Fallback: fallbackControl}
-	sessionService := service.New(store, control)
+	invocationAuthority := sharedclient.WorkspaceGovernance{BaseURL: control.BaseURL, ServiceToken: control.ServiceToken}
+	sessionService := service.New(store, control).WithInvocationGuard(invocationAuthority)
 	taskStore := taskrepo.New(db)
 	batchStore := batchrepo.New(db)
 	teamworkStore := teamworkrepo.New(db)
@@ -196,7 +199,13 @@ func main() {
 				bootstrap := workflow.DockerBootstrap{Authority: agentAuthority, Issuer: agentAuthority, Store: sharedclient.BootstrapFiles{Root: envOr("AGENT_RUNTIME_BOOTSTRAP_ROOT", "/data/runtime-bootstrap"), Keys: keys}}
 				resources = sharedclient.DockerWorkloads{EnvironmentID: runtimeCfg.GetEnvironmentId(), BaseURL: runtimeCfg.GetDockerIdentityUrl(), ServiceToken: runtimeCfg.GetDockerInternalCredential(), Bootstrap: bootstrap.Get}
 			}
-			provisioning = &workflow.WorkloadProvisioning{Control: sharedclient.WorkloadControl{BaseURL: control.BaseURL, ServiceToken: internalToken}, Resources: resources, EnvironmentID: runtimeCfg.GetEnvironmentId(), Instances: instances, Bindings: store, Routing: routing, Factory: sharedclient.ScopedRuntimeFactory{Signer: signer}, Native: native}
+			provisioning = &workflow.WorkloadProvisioning{Lifecycle: invocationAuthority, Control: sharedclient.WorkloadControl{BaseURL: control.BaseURL, ServiceToken: internalToken}, Resources: resources, EnvironmentID: runtimeCfg.GetEnvironmentId(), Instances: instances, Bindings: store, Routing: routing, Factory: sharedclient.ScopedRuntimeFactory{Signer: signer}, Native: native}
+			if resources, ok := resources.(interface {
+				Retire(context.Context, contract.Spec) (bool, error)
+			}); ok {
+				lifecyclehandler.ConfigureRetirement(&workflow.WorkspaceRetirement{Authority: invocationAuthority, Resources: resources})
+			}
+
 			workloadhandler.Configure(provisioning)
 			routing.WithProvisioner(provisioning)
 			metadataFlow.WithMembership(provisioning)
@@ -212,7 +221,7 @@ func main() {
 	}
 
 	taskApplication := taskservice.New(taskStore, taskStore, txRunner, store, control, teamworkStore)
-	agentCalls := &callflow.Workflow{Calls: callrepo.New(db), Sessions: sessionService, Registrations: store, Tasks: taskApplication, Authority: agentAuthority, Tx: txRunner}
+	agentCalls := &callflow.Workflow{Invocations: invocationAuthority, Calls: callrepo.New(db), Sessions: sessionService, Registrations: store, Tasks: taskApplication, Authority: agentAuthority, Tx: txRunner}
 	if cfg.GetAgentAfs().GetEnabled() && (!cfg.GetAgentRuntime().GetEnabled() || !cfg.GetAgentWorkload().GetEnabled()) {
 		log.Fatal("AFS requires verified native runtime and workload provisioning")
 	}
@@ -307,7 +316,9 @@ func main() {
 		}
 	}()
 	go taskdispatch.NewLoops(taskdispatch.NewRelay(taskStore, taskQueue), taskDispatcher, time.Second).Run(dispatchCtx)
-	go (&callflow.Reconciler{Workflow: agentCalls, Runtimes: runtimes, Routing: routing}).Run(dispatchCtx)
+	callReconciler := &callflow.Reconciler{Workflow: agentCalls, Runtimes: runtimes, Routing: routing}
+	lifecyclehandler.Configure(callReconciler)
+	go callReconciler.Run(dispatchCtx)
 	go batchdispatch.NewLoops(batchdispatch.NewRelay(batchStore, taskQueue), batchdispatch.NewProjector(taskStore, batchStore, txRunner), time.Second).Run(dispatchCtx)
 	taskhandler.Configure(taskApplication)
 	batchhandler.Configure(batchApplication)

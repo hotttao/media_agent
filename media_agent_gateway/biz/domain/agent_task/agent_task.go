@@ -29,6 +29,7 @@ const (
 )
 
 type Task struct {
+	SubmissionStarted                              bool
 	ID, WorkspaceID, RequestedBy, SessionID        string
 	TopologyID                                     string
 	TopologyVersion                                int64
@@ -131,4 +132,8 @@ type SubmissionRecoveryRepository interface {
 type CancellationRecoveryRepository interface {
 	ListUnconfirmedCancellations(context.Context, time.Time, int) ([]Task, error)
 	RecordCancellationObservation(context.Context, string, string, bool, time.Time) error
+}
+
+type SubmissionMarkerRepository interface {
+	MarkSubmissionStarted(context.Context, string) error
 }

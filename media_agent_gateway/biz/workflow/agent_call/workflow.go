@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -30,7 +31,12 @@ type TargetAuthority interface {
 	ResolveAgentIdentity(context.Context, string) (client.AgentIdentity, error)
 }
 type Caller struct{ UserID, OrganizationID, WorkspaceID, SessionID, TurnID string }
+type InvocationAuthority interface {
+	ResolveInvocation(context.Context, string, string, string) (client.InvocationDecision, error)
+	WorkspaceActive(context.Context, string) (bool, error)
+}
 type Workflow struct {
+	Invocations                  InvocationAuthority
 	MaxDepth, MaxCallsPerSession int
 	Calls                        d.Repository
 	Sessions                     SessionService
@@ -51,6 +57,18 @@ func (w *Workflow) authorize(ctx context.Context, c Caller) (*sessions.Session, 
 	if parent.WorkspaceID != c.WorkspaceID || (parent.Status != sessions.StatusStarting && parent.Status != sessions.StatusActive) {
 		return nil, d.ErrForbidden
 	}
+	if parent.InvocationGrantID != "" {
+		if w.Invocations == nil {
+			return nil, d.ErrForbidden
+		}
+		decision, e := w.Invocations.ResolveInvocation(ctx, parent.InitiatorUserID, parent.RootCallerWorkspaceID, parent.WorkspaceID)
+		if e != nil {
+			return nil, e
+		}
+		if !decision.Allowed || decision.ExecutionUserID != parent.UserID || decision.GrantID != parent.InvocationGrantID || decision.GrantRevision != parent.InvocationGrantRevision {
+			return nil, d.ErrForbidden
+		}
+	}
 	return parent, nil
 }
 func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, error) {
@@ -58,7 +76,8 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 	if e != nil {
 		return nil, e
 	}
-	if _, e = w.authorize(ctx, c); e != nil {
+	parent, e := w.authorize(ctx, c)
+	if e != nil {
 		return nil, e
 	}
 	if v, e := w.Calls.FindByKey(ctx, c.SessionID, r.RequestKey); e == nil {
@@ -66,12 +85,33 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 	} else if !errors.Is(e, d.ErrNotFound) {
 		return nil, e
 	}
-	if r.ChildSessionID == c.SessionID {
+	if r.ChildSessionID == c.SessionID || r.TargetWorkspaceID == c.WorkspaceID {
 		return nil, d.ErrInvalid
 	}
 	// Preparation performs resource authorization using the current Control
 	// runtime-context use case. A public/readable Workspace is not sufficient.
-	prepared, e := w.Sessions.Prepare(ctx, c.UserID, r.TargetWorkspaceID, "Agent call", "")
+	initiator, root := c.UserID, c.WorkspaceID
+	if parent.InitiatorUserID != "" {
+		initiator, root = parent.InitiatorUserID, parent.RootCallerWorkspaceID
+	}
+	executionUser := c.UserID
+	decision := client.InvocationDecision{}
+	if w.Invocations != nil {
+		decision, e = w.Invocations.ResolveInvocation(ctx, initiator, root, r.TargetWorkspaceID)
+		if e != nil {
+			return nil, e
+		}
+		if !decision.Allowed || decision.ExecutionUserID == "" || decision.TargetWorkspaceID != r.TargetWorkspaceID || decision.OrganizationID != c.OrganizationID {
+			return nil, d.ErrForbidden
+		}
+		// A foreign delegate cannot borrow the originator's implicit ownership
+		// to inspect another private Agent. Further delegation needs an explicit grant.
+		if parent.InvocationGrantID != "" && parent.UserID != initiator && decision.GrantID == "owner" {
+			return nil, d.ErrForbidden
+		}
+		executionUser = decision.ExecutionUserID
+	}
+	prepared, e := w.Sessions.Prepare(ctx, executionUser, r.TargetWorkspaceID, "Agent call", "")
 	if e != nil {
 		return nil, e
 	}
@@ -85,21 +125,32 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 	if e != nil {
 		return nil, e
 	}
-	if facts.OrganizationID != c.OrganizationID || facts.WorkspaceID != r.TargetWorkspaceID || facts.OwnerUserID != c.UserID || !facts.OwnerAuthorized {
+	if facts.OrganizationID != c.OrganizationID || facts.WorkspaceID != r.TargetWorkspaceID || facts.OwnerUserID != executionUser || !facts.OwnerAuthorized {
 		return nil, d.ErrForbidden
 	}
 	if r.ChildSessionID != "" {
-		prepared, e = w.Sessions.Authorize(ctx, r.ChildSessionID, c.UserID)
+		prepared, e = w.Sessions.Authorize(ctx, r.ChildSessionID, executionUser)
 		if e != nil {
 			return nil, e
 		}
-		if prepared.WorkspaceID != r.TargetWorkspaceID || prepared.AgentConfigID != facts.ConfigurationID || prepared.Status != sessions.StatusActive {
+		if prepared.WorkspaceID != r.TargetWorkspaceID || prepared.AgentConfigID != facts.ConfigurationID || prepared.Status != sessions.StatusActive || prepared.InitiatorUserID != initiator && prepared.InvocationGrantID != "" || prepared.RootCallerWorkspaceID != root && prepared.InvocationGrantID != "" || executionUser != c.UserID && prepared.InvocationGrantID == "" || prepared.InvocationGrantID != "" && (prepared.InvocationGrantID != decision.GrantID || prepared.InvocationGrantRevision != decision.GrantRevision) {
 			return nil, d.ErrForbidden
 		}
 	}
+	if r.ChildSessionID == "" && w.Invocations != nil {
+		prepared.InitiatorUserID = initiator
+		prepared.RootCallerWorkspaceID = root
+		prepared.InvocationGrantID = decision.GrantID
+		prepared.InvocationGrantRevision = decision.GrantRevision
+	}
 	now := time.Now().UTC()
-	call := &d.Call{ID: uuid.NewString(), OwnerUserID: c.UserID, OrganizationID: c.OrganizationID, CallerWorkspaceID: c.WorkspaceID, ParentSessionID: c.SessionID, TargetWorkspaceID: r.TargetWorkspaceID, ChildSessionID: prepared.ID, RequestKey: r.RequestKey, RequestHash: r.Hash(), DeliveryPolicy: r.DeliveryPolicy, Phase: d.Reserved, Version: 1, ResultJSON: "{}", CreatedAt: now, UpdatedAt: now}
+	call := &d.Call{InitiatorUserID: initiator, RootCallerWorkspaceID: root, ExecutionUserID: executionUser, InvocationGrantID: decision.GrantID, InvocationGrantRevision: decision.GrantRevision, ID: uuid.NewString(), OwnerUserID: c.UserID, OrganizationID: c.OrganizationID, CallerWorkspaceID: c.WorkspaceID, ParentSessionID: c.SessionID, TargetWorkspaceID: r.TargetWorkspaceID, ChildSessionID: prepared.ID, RequestKey: r.RequestKey, RequestHash: r.Hash(), DeliveryPolicy: r.DeliveryPolicy, Phase: d.Reserved, Version: 1, ResultJSON: "{}", CreatedAt: now, UpdatedAt: now}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
+		if w.Invocations != nil {
+			if e := w.checkWorkspaceFences(tx, []string{c.WorkspaceID, r.TargetWorkspaceID, root}); e != nil {
+				return e
+			}
+		}
 		if e := w.Calls.LockAdmission(tx, c.SessionID); e != nil {
 			return e
 		}
@@ -191,7 +242,7 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 			}
 		}
 		input := fmt.Sprintf(`{"message":%q}`, r.Prompt)
-		child, e := w.Tasks.Create(tx, taskservice.CreateCommand{Internal: true, Owner: c.UserID, WorkspaceID: r.TargetWorkspaceID, SessionID: prepared.ID, Source: "agent_call", SourceResourceID: call.ID, IdempotencyKey: "initial", InputJSON: input})
+		child, e := w.Tasks.Create(tx, taskservice.CreateCommand{Internal: true, Owner: executionUser, WorkspaceID: r.TargetWorkspaceID, SessionID: prepared.ID, Source: "agent_call", SourceResourceID: call.ID, IdempotencyKey: "initial", InputJSON: input})
 		if e != nil {
 			return e
 		}
@@ -269,4 +320,35 @@ func (w *Workflow) requestCancellation(ctx context.Context, v *d.Call) error {
 		*v = *current
 		return nil
 	})
+}
+
+type workspaceFenceStore interface {
+	WorkspaceFenced(context.Context, string) (bool, error)
+	FenceWorkspace(context.Context, string) error
+}
+
+func (w *Workflow) checkWorkspaceFences(ctx context.Context, ids []string) error {
+	store, ok := w.Calls.(workspaceFenceStore)
+	if !ok {
+		return d.ErrInvalid
+	}
+	sort.Strings(ids)
+	previous := ""
+	for _, id := range ids {
+		if id == previous {
+			continue
+		}
+		previous = id
+		if e := w.Calls.LockAdmission(ctx, "workspace:"+id); e != nil {
+			return e
+		}
+		blocked, e := store.WorkspaceFenced(ctx, id)
+		if e != nil {
+			return e
+		}
+		if blocked {
+			return d.ErrForbidden
+		}
+	}
+	return nil
 }

@@ -89,6 +89,9 @@ func (r *Reconciler) reconcileDirectory(ctx context.Context, id string) error {
 	allUnmounted := true
 	for _, m := range mounts {
 		target, e := r.Lookup.Get(ctx, m.WorkspaceID)
+		if e != nil && m.State == "revoked" {
+			target, e = r.cleanupWorkspace(ctx, m.WorkspaceID)
+		}
 		if e != nil {
 			return e
 		}

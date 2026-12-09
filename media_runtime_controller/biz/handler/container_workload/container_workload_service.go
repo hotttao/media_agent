@@ -53,3 +53,27 @@ func EnsureContainer(ctx context.Context, c *app.RequestContext) {
 	body, _ := json.Marshal(v.State.Spec)
 	c.JSON(200, &pb.ContainerResponse{ResourceUid: v.Container.ID, ResourceGeneration: native.Generation(v.Container), Running: v.Container.State.Running, Ready: native.Ready(v.Container), TargetVersion: v.State.Version, SpecJson: string(body), Revision: strconv.FormatInt(v.State.Revision, 10)})
 }
+
+// RetireContainer removes owned compute and retains persistent files.
+func RetireContainer(ctx context.Context, c *app.RequestContext) {
+	if application == nil {
+		c.Status(503)
+		return
+	}
+	var req pb.ContainerRequest
+	if c.BindAndValidate(&req) != nil {
+		c.Status(400)
+		return
+	}
+	spec, e := contract.Decode(json.RawMessage(req.SpecJson))
+	if e != nil || spec.WorkspaceID != req.WorkspaceId {
+		c.Status(422)
+		return
+	}
+	done, e := application.Retire(ctx, spec)
+	if e != nil {
+		c.JSON(409, map[string]string{"error": "runtime_retirement_not_confirmed"})
+		return
+	}
+	c.JSON(200, &pb.RetirementResponse{Complete: done})
+}

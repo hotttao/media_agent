@@ -102,7 +102,7 @@ AFSStorageClaim 必须是独立的 RWX PVC，不能复用 Agent 私有 workspace
 | platform__get_agent_result | `{"call_id":"<id>"}` | final 的固定 Turn 结果；waiting_input 不是终态 |
 | platform__cancel_agent_call | `{"call_id":"<id>"}` | 取消可能先返回 settling，最终结局以查询为准 |
 
-AFS 工具只操作当前 Workspace 拥有的共享；接收挂载仍验证目标管理权，不能因为获得 Grant 就修改别人的 Workspace。当前同 owner、同组织的 call_agent 已实现，未扩大跨用户 invoke 权限。前台默认 poll、最多等 25 秒；后台默认 automatic，结果作为持久输入交回原父 Session。get_agent_result 不消费结果；没有 consumed 或持久 tool_result 回执能力。
+AFS 工具只操作当前 Workspace 拥有的共享；接收挂载仍验证目标管理权，不能因为获得 Grant 就修改别人的 Workspace。当前支持同组织、经显式 InvocationGrant 授权的跨用户调用；子执行身份与原始发起人独立记录。前台默认 poll、最多等 25 秒；后台默认 automatic，结果作为持久输入交回原父 Session。get_agent_result 不消费结果；没有 consumed 或持久 tool_result 回执能力。
 
 `request_key` 在父 Session 内稳定，同键不同参数冲突。嵌套调用结果等待总结 Turn 完成；无关后续聊天不覆盖结果。父暂停保留交付，恢复后使用原 Task ID 重试；取消未知提交只查询原幂等键，不重新执行。
 
@@ -131,3 +131,17 @@ go test ./harness/tools/agent_afs_integration -run TestLive -count=1 -timeout=3m
 ```
 
 TestControl 使用独立临时 schema，验证真实 Hertz 路由、生成 HTTP client、权限、密钥隔离、创建 unknown 恢复与多实例收敛；运行端口受控。TestLive 使用实际外部 Rust AFS、Docker runtime controller 和两个真实 FUSE sidecar，验证共享字节、只读拒写、重启恢复和卸载；Agent 容器使用文件操作 fixture，不代表真实模型推理验收。call_agent 的 HTTP/MCP 组合测试使用实际 HTTPRuntime 适配器与受控运行端，验证暂停竞争、needs_input、自动交付和取消；尚未以真实模型进行 AFS + call_agent 联合推理验收。
+
+## 跨用户调用授权与 Workspace 退出
+
+本次补充迁移：Control 000030；Gateway 000019、000020、000021。先部署支持新私有协议的 Control/Gateway/runtime controller，再开放跨用户调用管理；无需修改已有 AFS profile。
+
+目标 Workspace 管理者通过 `POST /api/v1/workspaces/{id}/invocation-grants` 授权。例如 `{"subject_type":"user","subject_id":"<initiator-user-id>","expected_revision":0}`；也支持 workspace 或同 organization 类型。organization 授权表示组织内显式公开可调用，不把已有公开阅读设置自动扩大为执行权限。查询使用同路径 GET；撤销提交同 subject、`revoke:true` 与当前 expected_revision。重新授权会更新 revision，旧委派会话不会复活。
+
+调用工具参数不变，目标仍使用稳定 Workspace ID。原始调用人仅能经 Call 取结果，不能直接查询目标 owner 的子 Session/Task。嵌套调用保留原始 initiator/root Workspace，并要求有效显式授权，不借中间 Agent 的 owner 权限或原调用者的隐式私有权限扩权。
+
+删除先 `GET /api/v1/workspaces/{id}/lifecycle` 获取 Workspace version，再 `DELETE /api/v1/workspaces/{id}?expected_version=<version>`。返回 202；轮询 lifecycle：deleting 表示等待调用与挂载清理，retiring 表示清理已完成、等待计算实例退出，deleted 表示完成并保留墓碑。Workspace 的配置版本不是 lifecycle 使用的 Workspace version。
+
+owner 明确失去团队访问许可时自动 access_suspended，撤销调用与共享挂载；Auth 临时错误只重试。当前没有自动恢复或 fence 解封入口，重新加入团队不会恢复旧授权。
+
+计算回收保留 Workspace 文件、共享后端和数据卷。Docker 持久 retired state 拒绝旧 Ensure；Kubernetes 保留 retired CR/零副本 StatefulSet，等待 Pod 消失，防旧写入重新拉起。AFS 创建 unknown 或取消 outcome unknown 需要先恢复原操作事实，不提供强制跳过屏障的删除。

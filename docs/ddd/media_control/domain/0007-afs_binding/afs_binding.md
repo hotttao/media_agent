@@ -79,3 +79,7 @@ share/grant/mount/revoke 涉及外部副作用，见 [共享挂载对账](../../
 ## 关联关系
 
 依赖 Workspace/Runtime Environment 的可信引用与 resource_access；Teamwork 只通过应用 Workflow 请求目录和挂载，不直接写 AFS 表。第三方 AFS/runner 是外部上下文。
+
+## Workspace 生命周期联动
+
+新 Share/Grant/Mount 在事务内锁定 involved Workspace，并要求 running；删除/暂停关闭新计划凭据。内部 CleanupWorkspace 撤销 owned shares 和 receiving mounts，保留逐实例卸载证据，墓碑读端口仅用于清理。已确认的 Workspace deleted 表示计算退出屏障完成，可用于排除旧运行集合；临时失联不等于删除。

@@ -95,6 +95,29 @@ func (r *Reconciler) reconcileCall(ctx context.Context, id string) error {
 	if d.Terminal(c.Phase) {
 		return nil
 	}
+	if r.Invocations != nil && !c.CancelRequested {
+		active, e := r.Invocations.WorkspaceActive(ctx, c.CallerWorkspaceID)
+		if e != nil {
+			return e
+		}
+		targetActive, e := r.Invocations.WorkspaceActive(ctx, c.TargetWorkspaceID)
+		if e != nil {
+			return e
+		}
+		allowed := active && targetActive
+		if allowed && c.InvocationGrantID != "" {
+			decision, e := r.Invocations.ResolveInvocation(ctx, c.InitiatorUserID, c.RootCallerWorkspaceID, c.TargetWorkspaceID)
+			if e != nil {
+				return e
+			}
+			allowed = decision.Allowed && decision.GrantID == c.InvocationGrantID && decision.GrantRevision == c.InvocationGrantRevision && decision.ExecutionUserID == c.ExecutionOwner()
+		}
+		if !allowed {
+			if e := r.requestCancellation(ctx, c); e != nil {
+				return e
+			}
+		}
+	}
 	// Rotate before external queries so one unavailable runtime cannot starve
 	// every other invocation in a bounded batch.
 	if e = r.touch(ctx, c, c.Phase); e != nil {
@@ -118,7 +141,7 @@ func (r *Reconciler) reconcileCall(ctx context.Context, id string) error {
 	if len(executions) == 0 {
 		return d.ErrConflict
 	}
-	s, e := r.Registrations.GetOwned(ctx, c.ChildSessionID, c.OwnerUserID)
+	s, e := r.Registrations.GetOwned(ctx, c.ChildSessionID, c.ExecutionOwner())
 	if e != nil {
 		return e
 	}
@@ -130,7 +153,7 @@ func (r *Reconciler) reconcileCall(ctx context.Context, id string) error {
 	allTerminal := true
 	phase := d.Completed
 	for _, execution := range executions {
-		t, e := r.Tasks.Get(ctx, execution.TaskID, c.OwnerUserID)
+		t, e := r.Tasks.Get(ctx, execution.TaskID, c.ExecutionOwner())
 		if e != nil {
 			return e
 		}
@@ -138,7 +161,7 @@ func (r *Reconciler) reconcileCall(ctx context.Context, id string) error {
 			return d.ErrConflict
 		}
 		if c.CancelRequested && !task.IsTerminal(t.Status) {
-			t, e = r.Tasks.Cancel(ctx, t.ID, c.OwnerUserID)
+			t, e = r.Tasks.Cancel(ctx, t.ID, c.ExecutionOwner())
 			if e != nil && !errors.Is(e, task.ErrConflict) {
 				return e
 			}
@@ -152,7 +175,7 @@ func (r *Reconciler) reconcileCall(ctx context.Context, id string) error {
 		}
 		if t.Status == task.StatusCancelled {
 			phase = d.Cancelled
-			if t.TurnID == "" && t.Attempt > 0 {
+			if t.TurnID == "" && t.SubmissionStarted {
 				c.ErrorCode = "cancel_outcome_unknown"
 				return r.touch(ctx, c, d.Settling)
 			}
@@ -352,6 +375,18 @@ func (r *Reconciler) reconcileDelivery(ctx context.Context, v d.Delivery) error 
 	if e != nil {
 		return e
 	}
+	if r.Invocations != nil {
+		active, e := r.Invocations.WorkspaceActive(ctx, c.CallerWorkspaceID)
+		if e != nil {
+			return e
+		}
+		if !active {
+			v.Status = "dropped"
+			v.ErrorCode = "parent_workspace_inactive"
+			v.UpdatedAt = time.Now().UTC()
+			return r.Calls.SaveDelivery(ctx, &v, v.Version)
+		}
+	}
 	parent, e := r.Registrations.GetOwned(ctx, v.ParentSessionID, c.OwnerUserID)
 	if errors.Is(e, sessions.ErrNotFound) {
 		v.Status = "dropped"
@@ -472,4 +507,48 @@ func (r *Reconciler) reconcileDelivery(ctx context.Context, v d.Delivery) error 
 		return r.Calls.SaveDelivery(ctx, &v, v.Version)
 	}
 	return nil
+}
+
+func (r *Reconciler) QuiesceWorkspace(ctx context.Context, id string) (bool, error) {
+	if id == "" {
+		return false, d.ErrInvalid
+	}
+	reader, ok := r.Calls.(interface {
+		ActiveForWorkspace(context.Context, string) ([]d.Call, error)
+	})
+	if !ok {
+		return false, d.ErrInvalid
+	}
+	if r.Invocations == nil {
+		return false, d.ErrForbidden
+	}
+	active, e := r.Invocations.WorkspaceActive(ctx, id)
+	if e != nil {
+		return false, e
+	}
+	if active {
+		return false, d.ErrForbidden
+	}
+	store, ok := r.Calls.(workspaceFenceStore)
+	if !ok {
+		return false, d.ErrInvalid
+	}
+	if e = r.Tx.RunInTx(ctx, func(tx context.Context) error {
+		if e := r.Calls.LockAdmission(tx, "workspace:"+id); e != nil {
+			return e
+		}
+		return store.FenceWorkspace(tx, id)
+	}); e != nil {
+		return false, e
+	}
+	rows, e := reader.ActiveForWorkspace(ctx, id)
+	if e != nil {
+		return false, e
+	}
+	for _, c := range rows {
+		if e = r.requestCancellation(ctx, &c); e != nil {
+			return false, e
+		}
+	}
+	return len(rows) == 0, nil
 }

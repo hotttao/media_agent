@@ -31,6 +31,9 @@ var ErrWorkloadConflict = client.ErrWorkloadConflict
 var ErrWorkloadNotImplemented = client.ErrWorkloadNotImplemented
 
 type WorkloadProvisioning struct {
+	Lifecycle interface {
+		WorkspaceRetired(context.Context, string) (bool, error)
+	}
 	Control       WorkloadControl
 	Resources     WorkloadResources
 	EnvironmentID string
@@ -390,6 +393,15 @@ func (w *WorkloadProvisioning) Scale(ctx context.Context, user, ws, key string, 
 // AFSMembership includes live draining/retiring instances, not only desired
 // ordinals. A zero replica target alone cannot prove old mounts disappeared.
 func (w *WorkloadProvisioning) AFSMembership(ctx context.Context, workspace string) ([]client.MetadataInstance, bool, error) {
+	if w.Lifecycle != nil {
+		retired, e := w.Lifecycle.WorkspaceRetired(ctx, workspace)
+		if e != nil {
+			return nil, false, e
+		}
+		if retired {
+			return []client.MetadataInstance{}, true, nil
+		}
+	}
 	cursor := ""
 	for {
 		targets, next, e := w.Control.List(ctx, cursor)
@@ -400,10 +412,9 @@ func (w *WorkloadProvisioning) AFSMembership(ctx context.Context, workspace stri
 			if target.Spec.WorkspaceID != workspace || target.Spec.EnvironmentID != w.EnvironmentID {
 				continue
 			}
-			current, e := w.Control.Ensure(ctx, target.OwnerUserID, workspace)
-			if e != nil {
-				return nil, false, e
-			}
+			// Cleanup observes the frozen system projection; it must not require a
+			// live owner's manage permission or mutate the desired workload.
+			current := target
 			state, e := w.Resources.Read(ctx, current.Spec)
 			complete := e == nil && state != nil && state.Settled && state.Spec.Replicas == current.Spec.Replicas && state.ReadyReplicas == current.Spec.Replicas
 			if e != nil && !errors.Is(e, client.ErrWorkloadAbsent) {

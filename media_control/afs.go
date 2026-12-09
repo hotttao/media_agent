@@ -21,10 +21,10 @@ import (
 	"os"
 )
 
-func initAFS(ctx context.Context, cfg *pb.Config, db *gorm.DB, teams flow.TeamAccess, internal string) {
+func initAFS(ctx context.Context, cfg *pb.Config, db *gorm.DB, teams flow.TeamAccess, internal string) *flow.Workflow {
 	c := cfg.GetAgentAfs()
 	if !c.GetEnabled() {
-		return
+		return nil
 	}
 	_, _, addressErr := net.SplitHostPort(c.GetControllerAddress())
 	if !cfg.GetAgentWorkload().GetEnabled() || c.GetImage() == "" || addressErr != nil || c.GetEnvironmentId() == "" || c.GetFilesystem() == "" || c.GetBasePath() != "/data/afs" || c.GetGatewayCredential() == "" || c.GetKeyVersion() == "" || internal == "" {
@@ -46,6 +46,7 @@ func initAFS(ctx context.Context, cfg *pb.Config, db *gorm.DB, teams flow.TeamAc
 	middleware.ConfigureAFSGateway(c.GetGatewayCredential())
 	handler.Configure(w)
 	go (&flow.Reconciler{Workflow: w, Runtime: runtime, Lookup: workspaces}).Run(ctx)
+	return w
 }
 
 func afsWorkloadProfile(cfg *pb.Config) (*contract.AFS, string) {
@@ -62,4 +63,8 @@ func afsWorkloadProfile(cfg *pb.Config) (*contract.AFS, string) {
 		port = 9101
 	}
 	return &contract.AFS{Image: c.GetImage(), ControllerAddress: controller, StorageClaim: c.GetStorageClaim(), Port: port}, c.GetEnvironmentId()
+}
+
+func afsLifecycleGuard(db *gorm.DB) flow.DisabledLifecycle {
+	return flow.DisabledLifecycle{Store: afsrepo.New(db)}
 }

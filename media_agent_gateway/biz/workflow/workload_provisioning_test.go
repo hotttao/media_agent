@@ -312,3 +312,29 @@ func TestDockerScalingDoesNotDrainOrWriteResources(t *testing.T) {
 		t.Fatal("unsupported Docker scale touched native resources")
 	}
 }
+
+type cleanupOnlyWorkloadControl struct{ WorkloadControl }
+
+func (c cleanupOnlyWorkloadControl) Ensure(context.Context, string, string) (WorkloadTarget, error) {
+	return WorkloadTarget{}, errors.New("owner no longer has manage permission")
+}
+
+type lifecycleProofFixture bool
+
+func (p lifecycleProofFixture) WorkspaceRetired(context.Context, string) (bool, error) {
+	return bool(p), nil
+}
+func TestAFSMembershipCanCleanUpAfterOwnerLosesManagePermission(t *testing.T) {
+	w, resources, _, control := workloadFixture()
+	resources.state = &NativeWorkload{Spec: control.target.Spec, Version: 1, Settled: true, ReadyReplicas: 1}
+	w.Control = cleanupOnlyWorkloadControl{control}
+	rows, complete, e := w.AFSMembership(context.Background(), "ws")
+	if e != nil || !complete || len(rows) != 1 || rows[0].IncarnationID != "inc" {
+		t.Fatal("cleanup incorrectly required live owner permission", rows, complete, e)
+	}
+	w.Lifecycle = lifecycleProofFixture(true)
+	rows, complete, e = w.AFSMembership(context.Background(), "ws")
+	if e != nil || !complete || len(rows) != 0 {
+		t.Fatal("authoritative completed retirement not applied", rows, complete, e)
+	}
+}

@@ -1444,6 +1444,66 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /internal/workspaces/{workspace_id}/agent-calls:quiesce:
+        post:
+            tags:
+                - WorkspaceLifecycleService
+            operationId: WorkspaceLifecycleService_QuiesceWorkspaceCalls
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/WorkspaceRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Quiescence'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /internal/workspaces/{workspace_id}/runtime:retire:
+        post:
+            tags:
+                - WorkspaceLifecycleService
+            operationId: WorkspaceLifecycleService_RetireWorkspaceRuntime
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/RetireRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Quiescence'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /mcp:
         get:
             tags:
@@ -2129,6 +2189,11 @@ components:
                     format: bytes
                 trace_id:
                     type: string
+        Quiescence:
+            type: object
+            properties:
+                complete:
+                    type: boolean
         ResolveAgentRequestRequest:
             type: object
             properties:
@@ -2145,6 +2210,13 @@ components:
             properties:
                 accepted:
                     type: boolean
+        RetireRequest:
+            type: object
+            properties:
+                workspace_id:
+                    type: string
+                spec_json:
+                    type: string
         RunTurnRequest:
             type: object
             properties:
@@ -2323,6 +2395,11 @@ components:
                     format: int32
                 drain_operation:
                     type: string
+        WorkspaceRequest:
+            type: object
+            properties:
+                workspace_id:
+                    type: string
 tags:
     - name: AfsRuntimeService
     - name: AgentClientService
@@ -2337,3 +2414,4 @@ tags:
     - name: HealthService
     - name: McpCatalogService
     - name: TeamworkRuntimeService
+    - name: WorkspaceLifecycleService

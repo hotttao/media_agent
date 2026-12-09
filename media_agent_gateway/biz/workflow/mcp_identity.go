@@ -70,6 +70,9 @@ func (w *MCPIdentity) Authorize(ctx context.Context, c MCPCredentials) (MCPConte
 		return MCPContext{}, ErrMCPUnavailable
 	}
 	fixed, e := w.sessions.RuntimeContext(ctx, s, "")
+	if errors.Is(e, client.ErrInvocationDenied) {
+		return MCPContext{}, ErrMCPForbidden
+	}
 	if e != nil {
 		return MCPContext{}, ErrMCPUnavailable
 	}
@@ -103,5 +106,5 @@ func (w *MCPIdentity) Authorize(ctx context.Context, c MCPCredentials) (MCPConte
 	if target == "" {
 		target = fixed.MetadataTargetContextVersion
 	}
-	return MCPContext{Kind: "managed_agent", ActorID: p.ActorID, CredentialID: p.CredentialID, OrganizationID: facts.OrganizationID, TeamID: facts.TeamID, SessionID: s.ID, UserID: s.UserID, WorkspaceID: s.WorkspaceID, AgentConfigID: cfg, AgentType: s.AgentType, MetadataTargetContextVersion: target, ContextVersion: s.ContextVersion}, nil
+	return MCPContext{InitiatorUserID: s.InitiatorUserID, RootCallerWorkspaceID: s.RootCallerWorkspaceID, Kind: "managed_agent", ActorID: p.ActorID, CredentialID: p.CredentialID, OrganizationID: facts.OrganizationID, TeamID: facts.TeamID, SessionID: s.ID, UserID: s.UserID, WorkspaceID: s.WorkspaceID, AgentConfigID: cfg, AgentType: s.AgentType, MetadataTargetContextVersion: target, ContextVersion: s.ContextVersion}, nil
 }

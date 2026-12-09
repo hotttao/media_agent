@@ -3284,6 +3284,33 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+        delete:
+            tags:
+                - WorkspaceGovernanceService
+            operationId: WorkspaceGovernanceService_RequestWorkspaceDeletion
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: expected_version
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Lifecycle'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/workspaces/{workspace_id}/afs/available:
         get:
             tags:
@@ -3551,6 +3578,83 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Target'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/workspaces/{workspace_id}/invocation-grants:
+        get:
+            tags:
+                - WorkspaceGovernanceService
+            operationId: WorkspaceGovernanceService_ListInvocationGrants
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Grants'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - WorkspaceGovernanceService
+            operationId: WorkspaceGovernanceService_PutInvocationGrant
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/GrantRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Grant'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/workspaces/{workspace_id}/lifecycle:
+        get:
+            tags:
+                - WorkspaceGovernanceService
+            operationId: WorkspaceGovernanceService_GetWorkspaceLifecycle
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Lifecycle'
                 default:
                     description: Default error response
                     content:
@@ -3968,6 +4072,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /internal/workspace-invocations:resolve:
+        post:
+            tags:
+                - WorkspaceGovernanceService
+            operationId: WorkspaceGovernanceService_ResolveInvocation
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/InvocationRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Decision'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /internal/workspaces/{workspace_id}/agent-metadata:
         get:
             tags:
@@ -4133,6 +4261,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /internal/workspaces/{workspace_id}/authority:
+        get:
+            tags:
+                - WorkspaceGovernanceService
+            operationId: WorkspaceGovernanceService_WorkspaceAuthority
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Authority'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
 components:
     schemas:
         AddMemberRequest:
@@ -4289,6 +4441,17 @@ components:
                 resource_type:
                     type: string
                 resource_id:
+                    type: string
+        Authority:
+            type: object
+            properties:
+                active:
+                    type: boolean
+                state:
+                    type: string
+                owner_user_id:
+                    type: string
+                organization_id:
                     type: string
         BindingResponse:
             type: object
@@ -4597,6 +4760,21 @@ components:
                     type: string
                 updated_at:
                     type: string
+        Decision:
+            type: object
+            properties:
+                allowed:
+                    type: boolean
+                target_workspace_id:
+                    type: string
+                execution_user_id:
+                    type: string
+                organization_id:
+                    type: string
+                grant_id:
+                    type: string
+                grant_revision:
+                    type: string
         DeleteBindingRequest:
             type: object
             properties:
@@ -4778,21 +4956,34 @@ components:
                     description: The type of the serialized message.
             additionalProperties: true
             description: Contains an arbitrary serialized message along with a @type that describes the type of the serialized message.
-        GrantRequest:
+        Grant:
             type: object
             properties:
-                binding_id:
+                id:
+                    type: string
+                workspace_id:
                     type: string
                 subject_type:
                     type: string
                 subject_id:
                     type: string
-                access:
+                state:
                     type: string
-                expected_revision:
+                revision:
+                    type: string
+        GrantRequest:
+            type: object
+            properties:
+                workspace_id:
+                    type: string
+                subject_type:
+                    type: string
+                subject_id:
                     type: string
                 revoke:
                     type: boolean
+                expected_revision:
+                    type: string
         GrantResponse:
             type: object
             properties:
@@ -4810,6 +5001,13 @@ components:
                     type: string
                 revision:
                     type: string
+        Grants:
+            type: object
+            properties:
+                grants:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Grant'
         GrantsResponse:
             type: object
             properties:
@@ -4835,6 +5033,15 @@ components:
                     type: string
                 admission:
                     type: string
+        InvocationRequest:
+            type: object
+            properties:
+                initiator_user_id:
+                    type: string
+                root_workspace_id:
+                    type: string
+                target_workspace_id:
+                    type: string
         IssueEnvironmentTokenRequest:
             type: object
             properties:
@@ -4848,6 +5055,15 @@ components:
                 metadata:
                     $ref: '#/components/schemas/EnvironmentTokenResponse'
                 token:
+                    type: string
+        Lifecycle:
+            type: object
+            properties:
+                workspace_id:
+                    type: string
+                state:
+                    type: string
+                version:
                     type: string
         ListAdminWorkspacesResponse:
             type: object
@@ -6149,5 +6365,6 @@ tags:
     - name: ShareMetadataService
     - name: SkillService
     - name: TeamworkService
+    - name: WorkspaceGovernanceService
     - name: WorkspaceMetadataService
     - name: WorkspaceService

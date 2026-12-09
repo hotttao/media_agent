@@ -1,0 +1,1 @@
+DROP TABLE media_agent_gateway.workspace_call_fences;

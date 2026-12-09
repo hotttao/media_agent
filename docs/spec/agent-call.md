@@ -4,7 +4,7 @@
 
 ## 契约
 
-call_agent 接收 target_workspace_id、prompt、request_key、可选 child_session_id、background、delivery_policy。目标与父 Session 同组织并具备实际 invoke 权限；当前 Control 的 owner 授权仍是最终边界，不因本功能自动扩大。request_key 在父 Session 内稳定，异载荷冲突。默认新建子 Session，显式复用校验归属、目标和活动调用槽。父上下文来自 MCP 验证，不从参数取身份。拒绝祖先 Session 环，预算限制递归。
+call_agent 接收 target_workspace_id、prompt、request_key、可选 child_session_id、background、delivery_policy。目标与父 Session 同组织并具备实际 invoke 权限；Control 的 owner 或显式 InvocationGrant 决策是最终边界，跨用户执行保留原发起人与执行主体，见 workspace-call-governance 规格。request_key 在父 Session 内稳定，异载荷冲突。默认新建子 Session，显式复用校验归属、目标和活动调用槽。父上下文来自 MCP 验证，不从参数取身份。拒绝祖先 Session 环，预算限制递归。
 
 get_agent_result 按 call_id 查固定结果。查询不消费。前台最多有界等待；后台立即返回稳定 Call ID，断线不取消。未具备持久工具结果回执的运行适配器使用 automatic/poll，不声明 consumed。
 

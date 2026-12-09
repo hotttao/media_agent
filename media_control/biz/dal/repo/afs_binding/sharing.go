@@ -201,3 +201,9 @@ func (r *Repository) ReconcileDirectories(ctx context.Context, after string, lim
 	}
 	return out, nil
 }
+
+func (r *Repository) HasWorkspaceResources(ctx context.Context, id string) (bool, error) {
+	var count int64
+	e := dal.FromContext(ctx, r.db).Raw("SELECT (SELECT count(*) FROM afs_shared_directories WHERE owner_workspace_id=?) + (SELECT count(*) FROM afs_workspace_mounts WHERE workspace_id=?)", id, id).Scan(&count).Error
+	return count > 0, e
+}

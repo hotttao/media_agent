@@ -1,0 +1,12 @@
+syntax="proto3";
+package media_agent_gateway.workspace_lifecycle;
+import "api.proto";
+import "google/api/annotations.proto";
+option go_package="media_agent_gateway/workspace_lifecycle";
+message RetireRequest {string workspace_id=1[(api.path)="workspace_id"];string spec_json=2[(api.body)="spec_json"];}
+service WorkspaceLifecycleService {
+ rpc RetireWorkspaceRuntime(RetireRequest)returns(Quiescence){option(api.post)="/internal/workspaces/:workspace_id/runtime:retire";option(google.api.http)={post:"/internal/workspaces/{workspace_id}/runtime:retire" body:"*"};}
+ rpc QuiesceWorkspaceCalls(WorkspaceRequest)returns(Quiescence){option(api.post)="/internal/workspaces/:workspace_id/agent-calls:quiesce";option(google.api.http)={post:"/internal/workspaces/{workspace_id}/agent-calls:quiesce" body:"*"};}
+}
+message WorkspaceRequest {string workspace_id=1[(api.path)="workspace_id"];}
+message Quiescence {bool complete=1;}

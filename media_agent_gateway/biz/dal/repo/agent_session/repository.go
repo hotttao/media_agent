@@ -43,6 +43,7 @@ func (r *Repository) TransitionStatus(ctx context.Context, sessionID, from, to s
 
 func (r *Repository) CreateSession(ctx context.Context, session *domain.Session) error {
 	return dal.FromContext(ctx, r.db).Create(&model.AgentSession{
+		InitiatorUserID: session.InitiatorUserID, RootCallerWorkspaceID: session.RootCallerWorkspaceID, InvocationGrantID: session.InvocationGrantID, InvocationGrantRevision: session.InvocationGrantRevision,
 		ID: session.ID, UserID: session.UserID, WorkspaceID: session.WorkspaceID,
 		AgentID: session.AgentID, AgentType: session.AgentType, Title: session.Title,
 		TokenHash: session.TokenHash, TokenKeyID: session.TokenKeyID, BindingPhase: session.BindingPhase, ExecutionEpoch: session.ExecutionEpoch, ExpectedExecutionEpoch: session.ExpectedExecutionEpoch,
@@ -84,6 +85,7 @@ func (r *Repository) GetOwned(ctx context.Context, sessionID, userID string) (*d
 
 func toSession(row model.AgentSession) *domain.Session {
 	return &domain.Session{
+		InitiatorUserID: row.InitiatorUserID, RootCallerWorkspaceID: row.RootCallerWorkspaceID, InvocationGrantID: row.InvocationGrantID, InvocationGrantRevision: row.InvocationGrantRevision,
 		ID: row.ID, UserID: row.UserID, WorkspaceID: row.WorkspaceID,
 		AgentID: row.AgentID, AgentType: row.AgentType, Title: row.Title,
 		EnvironmentID: row.EnvironmentID, ReplicaID: row.ReplicaID, IncarnationID: row.IncarnationID, BindingPhase: row.BindingPhase, TransferID: row.TransferID, TargetReplicaID: row.TargetReplicaID, TargetIncarnationID: row.TargetIncarnationID, BindingVersion: row.BindingVersion, ExecutionEpoch: row.ExecutionEpoch, ExpectedExecutionEpoch: row.ExpectedExecutionEpoch, TokenHash: row.TokenHash, TokenKeyID: row.TokenKeyID,

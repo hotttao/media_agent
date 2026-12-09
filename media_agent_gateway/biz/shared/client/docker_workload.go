@@ -81,3 +81,22 @@ func (d DockerWorkloads) Save(ctx context.Context, s *NativeWorkload) error {
 	_, e := d.request(ctx, s, false)
 	return e
 }
+
+func (d DockerWorkloads) Retire(ctx context.Context, s contract.Spec) (bool, error) {
+	if s.Driver != "docker" || s.EnvironmentID != d.EnvironmentID || d.ServiceToken == "" {
+		return false, ErrWorkloadConflict
+	}
+	cli, e := sdk.NewContainerWorkloadServiceClient(d.BaseURL, sdk.WithHeader(http.Header{"X-Runtime-Creation-Credential": {d.ServiceToken}}))
+	if e != nil {
+		return false, e
+	}
+	body, e := json.Marshal(s)
+	if e != nil {
+		return false, e
+	}
+	v, _, e := cli.RetireContainer(ctx, &pb.ContainerRequest{WorkspaceId: s.WorkspaceID, SpecJson: string(body)})
+	if e != nil {
+		return false, e
+	}
+	return v.Complete, nil
+}

@@ -24,6 +24,10 @@ func Register(r *server.Hertz) {
 			{
 				_workspace_id := _workspaces.Group("/:workspace_id", _workspace_idMw()...)
 				_workspace_id.POST("/container:ensure", append(_ensurecontainerMw(), container_workload.EnsureContainer)...)
+				{
+					_container := _workspace_id.Group("/container", _containerMw()...)
+					_container.POST("/retire", append(_retirecontainerMw(), container_workload.RetireContainer)...)
+				}
 			}
 		}
 	}

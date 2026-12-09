@@ -17,6 +17,8 @@ var (
 )
 
 type Client interface {
+	RetireContainer(context context.Context, req *container_workload.ContainerRequest, reqOpt ...config.RequestOption) (resp *container_workload.RetirementResponse, rawResponse *protocol.Response, err error)
+
 	EnsureContainer(context context.Context, req *container_workload.ContainerRequest, reqOpt ...config.RequestOption) (resp *container_workload.ContainerResponse, rawResponse *protocol.Response, err error)
 }
 
@@ -33,6 +35,30 @@ func NewContainerWorkloadServiceClient(hostUrl string, ops ...Option) (Client, e
 	return &ContainerWorkloadServiceClient{
 		client: cli,
 	}, nil
+}
+
+func (s *ContainerWorkloadServiceClient) RetireContainer(context context.Context, req *container_workload.ContainerRequest, reqOpt ...config.RequestOption) (resp *container_workload.RetirementResponse, rawResponse *protocol.Response, err error) {
+	httpResp := &container_workload.RetirementResponse{}
+	ret, err := s.client.r().
+		setContext(context).
+		setQueryParams(map[string]interface{}{}).
+		setPathParams(map[string]string{
+			"workspace_id": req.GetWorkspaceId(),
+		}).
+		addHeaders(map[string]string{}).
+		setFormParams(map[string]string{}).
+		setFormFileParams(map[string]string{}).
+		setBodyParam(req).
+		setRequestOption(reqOpt...).
+		setResult(httpResp).
+		execute("POST", "/v1/workspaces/:workspace_id/container/retire")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	resp = httpResp
+	rawResponse = ret.rawResponse
+	return resp, rawResponse, nil
 }
 
 func (s *ContainerWorkloadServiceClient) EnsureContainer(context context.Context, req *container_workload.ContainerRequest, reqOpt ...config.RequestOption) (resp *container_workload.ContainerResponse, rawResponse *protocol.Response, err error) {
@@ -64,6 +90,10 @@ var defaultClient, _ = NewContainerWorkloadServiceClient("")
 func ConfigDefaultClient(ops ...Option) (err error) {
 	defaultClient, err = NewContainerWorkloadServiceClient("", ops...)
 	return
+}
+
+func RetireContainer(context context.Context, req *container_workload.ContainerRequest, reqOpt ...config.RequestOption) (resp *container_workload.RetirementResponse, rawResponse *protocol.Response, err error) {
+	return defaultClient.RetireContainer(context, req, reqOpt...)
 }
 
 func EnsureContainer(context context.Context, req *container_workload.ContainerRequest, reqOpt ...config.RequestOption) (resp *container_workload.ContainerResponse, rawResponse *protocol.Response, err error) {

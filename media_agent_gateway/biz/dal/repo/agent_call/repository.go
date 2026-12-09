@@ -151,10 +151,10 @@ func bounded(n int) int {
 	return n
 }
 func callRow(v *d.Call) *model.AgentCall {
-	return &model.AgentCall{CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: string(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &model.AgentCall{InitiatorUserID: v.InitiatorUserID, RootCallerWorkspaceID: v.RootCallerWorkspaceID, ExecutionUserID: v.ExecutionUserID, InvocationGrantID: v.InvocationGrantID, InvocationGrantRevision: v.InvocationGrantRevision, CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: string(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 func callDomain(v model.AgentCall) *d.Call {
-	return &d.Call{CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: d.Phase(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &d.Call{InitiatorUserID: v.InitiatorUserID, RootCallerWorkspaceID: v.RootCallerWorkspaceID, ExecutionUserID: v.ExecutionUserID, InvocationGrantID: v.InvocationGrantID, InvocationGrantRevision: v.InvocationGrantRevision, CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: d.Phase(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 
 // LockAdmission serializes invocation creation with settling in the caller's
@@ -167,4 +167,16 @@ func (r *Repository) CountForParent(ctx context.Context, id string) (int64, erro
 	var count int64
 	e := dal.FromContext(ctx, r.db).Model(&model.AgentCall{}).Where("parent_session_id=?", id).Count(&count).Error
 	return count, e
+}
+
+func (r *Repository) ActiveForWorkspace(ctx context.Context, id string) ([]d.Call, error) {
+	return r.list(ctx, 1000, "phase NOT IN ('completed','failed','cancelled') AND (caller_workspace_id=? OR target_workspace_id=? OR root_caller_workspace_id=?)", id, id, id)
+}
+func (r *Repository) FenceWorkspace(ctx context.Context, id string) error {
+	return dal.FromContext(ctx, r.db).Exec("INSERT INTO media_agent_gateway.workspace_call_fences(workspace_id) VALUES(?) ON CONFLICT DO NOTHING", id).Error
+}
+func (r *Repository) WorkspaceFenced(ctx context.Context, id string) (bool, error) {
+	var count int64
+	e := dal.FromContext(ctx, r.db).Table("media_agent_gateway.workspace_call_fences").Where("workspace_id=?", id).Count(&count).Error
+	return count > 0, e
 }

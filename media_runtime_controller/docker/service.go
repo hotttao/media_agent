@@ -30,6 +30,7 @@ type Policy struct {
 	Command, HealthCommand                                                             []string
 }
 type State struct {
+	Retired           bool
 	Spec              contract.Spec
 	Version, Revision int64
 }
@@ -179,6 +180,12 @@ func (s *Service) Ensure(ctx context.Context, wanted State, expected string, api
 		return nil, e
 	}
 	if exists && json.Unmarshal(body, &previous) != nil {
+		return nil, ErrConflict
+	}
+	if exists && previous.Retired {
+		if observe {
+			return nil, ErrNotFound
+		}
 		return nil, ErrConflict
 	}
 	if observe {

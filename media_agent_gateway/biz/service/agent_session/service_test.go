@@ -87,3 +87,32 @@ func TestAuthorizeRejectsForeignOwner(t *testing.T) {
 		t.Fatalf("error=%v, want forbidden", err)
 	}
 }
+
+type invocationGuardFixture struct {
+	denied bool
+	calls  int
+}
+
+func (g *invocationGuardFixture) ValidateInvocation(context.Context, string, string, string, string, string, int64) error {
+	g.calls++
+	if g.denied {
+		return domain.ErrForbidden
+	}
+	return nil
+}
+func TestDelegatedRuntimeContextChecksGrantOnEveryCredentialRead(t *testing.T) {
+	ctx := context.Background()
+	g := &invocationGuardFixture{}
+	service := New(&fakeRepo{}, defaultContext{}).WithInvocationGuard(g)
+	session := &domain.Session{UserID: "target-owner", WorkspaceID: "target", InitiatorUserID: "origin-user", RootCallerWorkspaceID: "root", InvocationGrantID: "grant", InvocationGrantRevision: 1}
+	if _, e := service.RuntimeContext(ctx, session, ""); e != nil {
+		t.Fatal(e)
+	}
+	g.denied = true
+	if _, e := service.RuntimeContext(ctx, session, ""); e != domain.ErrForbidden || g.calls != 2 {
+		t.Fatal("revoked delegation still received credentials", e)
+	}
+	if _, e := New(&fakeRepo{}, defaultContext{}).RuntimeContext(ctx, session, ""); e != domain.ErrForbidden {
+		t.Fatal("missing invocation guard failed open", e)
+	}
+}

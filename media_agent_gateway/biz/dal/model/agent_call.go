@@ -3,6 +3,8 @@ package model
 import "time"
 
 type AgentCall struct {
+	InitiatorUserID, RootCallerWorkspaceID, ExecutionUserID, InvocationGrantID                string
+	InvocationGrantRevision                                                                   int64
 	CancelRequested                                                                           bool
 	ID, OwnerUserID, OrganizationID, CallerWorkspaceID, ParentSessionID, ParentCallID         string
 	TargetWorkspaceID, ChildSessionID, InitialTaskID, RequestKey, RequestHash, DeliveryPolicy string

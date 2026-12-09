@@ -61,6 +61,8 @@ func (r Request) Hash() string {
 }
 
 type Call struct {
+	InitiatorUserID, RootCallerWorkspaceID, ExecutionUserID, InvocationGrantID                string
+	InvocationGrantRevision                                                                   int64
 	CancelRequested                                                                           bool
 	ID, OwnerUserID, OrganizationID, CallerWorkspaceID, ParentSessionID, ParentCallID         string
 	TargetWorkspaceID, ChildSessionID, InitialTaskID, RequestKey, RequestHash, DeliveryPolicy string
@@ -151,4 +153,11 @@ func (d *Delivery) Accepted(receiptJSON string, now time.Time) error {
 	d.ErrorCode = ""
 	d.UpdatedAt = now
 	return nil
+}
+
+func (c Call) ExecutionOwner() string {
+	if c.ExecutionUserID != "" {
+		return c.ExecutionUserID
+	}
+	return c.OwnerUserID
 }

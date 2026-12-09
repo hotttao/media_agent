@@ -106,7 +106,7 @@ func (r *Repository) GetOwned(ctx context.Context, id, owner string) (*domain.Co
 
 func (r *Repository) Update(ctx context.Context, w *domain.Workspace, a *domain.AgentConfiguration) error {
 	db := dal.FromContext(ctx, r.db)
-	result := db.Model(&model.Workspace{}).Where("id = ? AND desired_state <> ?", w.ID, "deleted").Updates(map[string]any{"name": w.Name, "version": w.Version, "updated_at": w.UpdatedAt})
+	result := db.Model(&model.Workspace{}).Where("id = ? AND desired_state IN ?", w.ID, []string{"running", "stopped"}).Updates(map[string]any{"name": w.Name, "version": w.Version, "updated_at": w.UpdatedAt})
 	if result.Error != nil {
 		return result.Error
 	}

@@ -22,7 +22,7 @@ Agent Call 拥有父 Session 到子执行的委派关系、不可变结果版本
 | 结算 | 后台扫描固定 Task/Turn；needs_input 通知与 final 结果分版本保存 |
 | 交付 | automatic 创建父 AgentTask；poll 仅保存结果；接收凭证与推理完成分离 |
 
-调用来源只取已验证的 Workspace、用户、Session 和 Turn。当前目标必须与调用方同 owner、同组织，仍由 Control 的现有 owner 授权决定；跨用户 invoke grant 与 Project 准入属于后续独立能力，不能通过本工具扩权。不复制 Turn、Message 或 Event Store，不把子 Session 最新消息当作本次结果。
+调用来源只取已验证的 Workspace、用户、Session 和 Turn。目标与调用方同组织；跨用户使用 Control 的显式 InvocationGrant，并保留发起人与目标执行主体。Project 准入仍属于后续能力，公开可读不能代替 invoke。不复制 Turn、Message 或 Event Store，不把子 Session 最新消息当作本次结果。
 
 ## 聚合与不变量
 
@@ -64,3 +64,11 @@ CallRequested、ResultReady、DeliverySettled 是调用状态对应的业务事�
 ## 关联关系
 
 跨域事务、取消、结算与交付见 [调用工作流](../../../workflow/0011-agent-call-execution/agent_call_execution.md)。领域模型位于 `biz/domain/agent_call`，仓储位于 `biz/dal/repo/agent_call`，跨域与外部查询位于 `biz/workflow/agent_call`。不为只有编排的能力创建空 service。AFS 与本领域独立；调用成功不证明共享挂载成功。
+
+## 委派身份
+
+调用保存原始 initiator 与 root caller Workspace、目标 execution_user_id 和 invocation grant/revision。父结果归父 Session 的 owner；子 Task/Session 归目标执行身份。Session 记录委派来源，运行凭据及 MCP 调用前重新验证原 grant；撤销后不发新凭据、不允许新的嵌套调用。原始发起人不能通过普通 Session API 读取目标私有历史；复用子 Session 必须匹配原委派来源。
+
+Workspace 退出或调用授权被撤销时持久取消涉及 Call，沿既有取消链等待确定结局，父 Workspace 不再有效时丢弃自动交付。
+
+外部 Agent 不能借原始发起人的隐式 owner 决策调用其其他私有 Agent，进一步跨主体委派需要显式授权。Workspace 退出的本地 fence 与 Call 受理共用排序事务锁，阻止旧远程授权在删除屏障之后提交新 Call。

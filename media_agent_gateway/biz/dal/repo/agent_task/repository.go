@@ -266,10 +266,10 @@ func (r *Repository) ListPendingBatchTerminal(ctx context.Context, limit int) ([
 	return result, nil
 }
 func toRow(v *domain.Task) *model.AgentTask {
-	return &model.AgentTask{ID: v.ID, WorkspaceID: v.WorkspaceID, RequestedBy: v.RequestedBy, SessionID: nullable(v.SessionID), TopologyID: nullable(v.TopologyID), TopologyVersion: nullableInt64(v.TopologyVersion), Source: v.Source, SourceResourceID: v.SourceResourceID, IdempotencyKey: v.IdempotencyKey, Input: v.InputJSON, Status: string(v.Status), Attempt: v.Attempt, TurnID: nullable(v.TurnID), ResultRef: nullable(v.ResultRefJSON), ErrorCode: nullable(v.ErrorCode), ErrorMessage: nullable(v.ErrorMessage), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, StartedAt: v.StartedAt, FinishedAt: v.FinishedAt}
+	return &model.AgentTask{ID: v.ID, WorkspaceID: v.WorkspaceID, RequestedBy: v.RequestedBy, SessionID: nullable(v.SessionID), TopologyID: nullable(v.TopologyID), TopologyVersion: nullableInt64(v.TopologyVersion), Source: v.Source, SourceResourceID: v.SourceResourceID, IdempotencyKey: v.IdempotencyKey, Input: v.InputJSON, Status: string(v.Status), Attempt: v.Attempt, SubmissionStarted: v.SubmissionStarted, TurnID: nullable(v.TurnID), ResultRef: nullable(v.ResultRefJSON), ErrorCode: nullable(v.ErrorCode), ErrorMessage: nullable(v.ErrorMessage), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, StartedAt: v.StartedAt, FinishedAt: v.FinishedAt}
 }
 func toDomain(v model.AgentTask) *domain.Task {
-	return &domain.Task{ID: v.ID, WorkspaceID: v.WorkspaceID, RequestedBy: v.RequestedBy, SessionID: value(v.SessionID), TopologyID: value(v.TopologyID), TopologyVersion: valueInt64(v.TopologyVersion), Source: v.Source, SourceResourceID: v.SourceResourceID, IdempotencyKey: v.IdempotencyKey, InputJSON: v.Input, Status: domain.Status(v.Status), Attempt: v.Attempt, TurnID: value(v.TurnID), ResultRefJSON: value(v.ResultRef), ErrorCode: value(v.ErrorCode), ErrorMessage: value(v.ErrorMessage), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, StartedAt: v.StartedAt, FinishedAt: v.FinishedAt}
+	return &domain.Task{ID: v.ID, WorkspaceID: v.WorkspaceID, RequestedBy: v.RequestedBy, SessionID: value(v.SessionID), TopologyID: value(v.TopologyID), TopologyVersion: valueInt64(v.TopologyVersion), Source: v.Source, SourceResourceID: v.SourceResourceID, IdempotencyKey: v.IdempotencyKey, InputJSON: v.Input, Status: domain.Status(v.Status), Attempt: v.Attempt, SubmissionStarted: v.SubmissionStarted, TurnID: value(v.TurnID), ResultRefJSON: value(v.ResultRef), ErrorCode: value(v.ErrorCode), ErrorMessage: value(v.ErrorMessage), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt, StartedAt: v.StartedAt, FinishedAt: v.FinishedAt}
 }
 func nullableInt64(v int64) *int64 {
 	if v == 0 {
@@ -337,4 +337,15 @@ func (r *Repository) RecordCancellationObservation(ctx context.Context, id, turn
 		values["result_ref"] = string(raw)
 	}
 	return dal.FromContext(ctx, r.db).Model(&model.AgentTask{}).Where("id=? AND status=?", id, domain.StatusCancelled).Updates(values).Error
+}
+
+func (r *Repository) MarkSubmissionStarted(ctx context.Context, id string) error {
+	res := dal.FromContext(ctx, r.db).Model(&model.AgentTask{}).Where("id=? AND status='running'", id).Update("submission_started", true)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return domain.ErrConflict
+	}
+	return nil
 }

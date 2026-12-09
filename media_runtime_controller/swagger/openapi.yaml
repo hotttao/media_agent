@@ -36,6 +36,36 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /v1/workspaces/{workspace_id}/container/retire:
+        post:
+            tags:
+                - ContainerWorkloadService
+            operationId: ContainerWorkloadService_RetireContainer
+            parameters:
+                - name: workspace_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ContainerRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RetirementResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /v1/workspaces/{workspace_id}/container:ensure:
         post:
             tags:
@@ -162,6 +192,11 @@ components:
                     type: boolean
                 agent_type:
                     type: string
+        RetirementResponse:
+            type: object
+            properties:
+                complete:
+                    type: boolean
         Status:
             type: object
             properties:

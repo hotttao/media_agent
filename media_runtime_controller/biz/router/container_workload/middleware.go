@@ -28,3 +28,13 @@ func _ensurecontainerMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _retirecontainerMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _containerMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}

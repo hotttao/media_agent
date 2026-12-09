@@ -109,3 +109,11 @@ _禁用替代词_：SSE Delivery、Turn Completion、Notification
 **Teamwork Run（协作运行）**:
 Teamwork Project 一次协调员会话及成员会话、调用关系的运行期关联，固定引用项目名单版本。
 _禁用替代词_：Teamwork Project、Topology Version、Media Workflow Job
+
+**Invocation Initiator（调用发起人）**:
+委派调用链最初代表的用户；嵌套委派不得通过中间 Agent 的所有者扩大其调用许可。
+_禁用替代词_：Execution Principal、目标所有者
+
+**Execution Principal（执行主体）**:
+在目标 Workspace 内代表其 Agent 执行任务的身份；原始发起人与调用授权引用始终独立保留。
+_禁用替代词_：调用发起人、匿名用户

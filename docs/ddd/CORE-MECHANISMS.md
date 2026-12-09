@@ -186,4 +186,4 @@ flowchart TD
 
 本节覆盖上表的历史基线差距：Control 原生共享 Workflow、生成的 AfsSharingService、Gateway 私有实例执行、外部 AFS 生成 gRPC 适配和 Docker/Kubernetes FUSE 装配已实现；Call 持久受理、嵌套结算、needs_input、自动交付、取消和未知提交恢复已实现。入口为 managed Agent 的平台 MCP 工具。
 
-范围保留：Project Grant、跨用户 invoke 扩权、原生 Memory 内容、Builder、完整 Teamwork 均不在本阶段；没有持久 tool_result 回执，不声明 consumed。AFS 没有别名释放和物理删除承诺。具体数据模型以对应 Domain/规格为准，初始矩阵的“落地情况”用于记录迁移前基线。
+范围保留：跨用户 invoke 与 Workspace 退出已由后续调用治理实现；Project Grant、原生 Memory 内容、Builder、完整 Teamwork 仍未实施；没有持久 tool_result 回执，不声明 consumed。AFS 没有别名释放和物理删除承诺。具体数据模型以对应 Domain/规格为准，初始矩阵的“落地情况”用于记录迁移前基线。

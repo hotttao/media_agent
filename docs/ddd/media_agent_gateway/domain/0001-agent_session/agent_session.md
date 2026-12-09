@@ -160,3 +160,7 @@ Session 注册时选定副本并持久化绑定。SubmitTurn 使用已确认绑�
 - `Agent Session Registration`
 - `Session Token`
 - `Runtime Session`
+
+## 跨用户调用的会话归属
+
+委派子 Session 的 UserID 是目标执行主体，另存 initiator_user_id、root_caller_workspace_id、invocation_grant_id/revision。原发起用户不因此拥有该 Session，只经 AgentCall 读取确定结果。RuntimeContext 的每次凭据读取通过窄 InvocationGuard 复核原授权；MCP 从持久注册恢复原始来源，不能由工具参数覆盖。普通会话保持已有 owner 语义。

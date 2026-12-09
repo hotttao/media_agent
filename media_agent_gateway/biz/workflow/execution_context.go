@@ -71,6 +71,9 @@ func (w *ExecutionContext) Get(ctx context.Context, token, credential string, cm
 	}
 	fixed, err := w.sessions.RuntimeContext(ctx, s, "")
 	if err != nil {
+		if errors.Is(err, client.ErrInvocationDenied) {
+			return ExecutionCredentials{}, ErrMetadataForbidden
+		}
 		if errors.Is(err, client.ErrModelAuthenticationRequired) {
 			return ExecutionCredentials{}, err
 		}

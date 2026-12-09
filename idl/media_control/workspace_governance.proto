@@ -1,0 +1,22 @@
+syntax="proto3";
+package media_control.workspace_governance;
+import "api.proto";
+import "google/api/annotations.proto";
+option go_package="media_control/workspace_governance";
+service WorkspaceGovernanceService {
+ rpc PutInvocationGrant(GrantRequest)returns(Grant){option(api.post)="/api/v1/workspaces/:workspace_id/invocation-grants";option(google.api.http)={post:"/api/v1/workspaces/{workspace_id}/invocation-grants" body:"*"};}
+ rpc ListInvocationGrants(WorkspaceRequest)returns(Grants){option(api.get)="/api/v1/workspaces/:workspace_id/invocation-grants";option(google.api.http)={get:"/api/v1/workspaces/{workspace_id}/invocation-grants"};}
+ rpc RequestWorkspaceDeletion(DeleteRequest)returns(Lifecycle){option(api.delete)="/api/v1/workspaces/:workspace_id";option(google.api.http)={delete:"/api/v1/workspaces/{workspace_id}"};}
+ rpc GetWorkspaceLifecycle(WorkspaceRequest)returns(Lifecycle){option(api.get)="/api/v1/workspaces/:workspace_id/lifecycle";option(google.api.http)={get:"/api/v1/workspaces/{workspace_id}/lifecycle"};}
+ rpc ResolveInvocation(InvocationRequest)returns(Decision){option(api.post)="/internal/workspace-invocations:resolve";option(google.api.http)={post:"/internal/workspace-invocations:resolve" body:"*"};}
+ rpc WorkspaceAuthority(WorkspaceRequest)returns(Authority){option(api.get)="/internal/workspaces/:workspace_id/authority";option(google.api.http)={get:"/internal/workspaces/{workspace_id}/authority"};}
+}
+message WorkspaceRequest {string workspace_id=1[(api.path)="workspace_id"];}
+message GrantRequest {string workspace_id=1[(api.path)="workspace_id"];string subject_type=2[(api.body)="subject_type"];string subject_id=3[(api.body)="subject_id"];bool revoke=4[(api.body)="revoke"];int64 expected_revision=5[(api.body)="expected_revision"];}
+message Grant {string id=1;string workspace_id=2;string subject_type=3;string subject_id=4;string state=5;int64 revision=6;}
+message Grants {repeated Grant grants=1;}
+message DeleteRequest {string workspace_id=1[(api.path)="workspace_id"];int64 expected_version=2[(api.query)="expected_version"];}
+message Lifecycle {string workspace_id=1;string state=2;int64 version=3;}
+message InvocationRequest {string initiator_user_id=1[(api.body)="initiator_user_id"];string root_workspace_id=2[(api.body)="root_workspace_id"];string target_workspace_id=3[(api.body)="target_workspace_id"];}
+message Decision {bool allowed=1;string target_workspace_id=2;string execution_user_id=3;string organization_id=4;string grant_id=5;int64 grant_revision=6;}
+message Authority {bool active=1;string state=2;string owner_user_id=3;string organization_id=4;}

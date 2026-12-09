@@ -64,6 +64,9 @@ func (w *Workflow) workspace(ctx context.Context, owner, id string) (*ws.Configu
 	return v, p, nil
 }
 func (w *Workflow) Share(ctx context.Context, c ShareCommand) (*d.SharedDirectory, error) {
+	if e := w.activeWorkspace(ctx, c.Owner, c.WorkspaceID); e != nil {
+		return nil, e
+	}
 	name, e := d.ValidateMountName(c.Name)
 	if e != nil {
 		return nil, e
@@ -89,6 +92,9 @@ func (w *Workflow) Share(ctx context.Context, c ShareCommand) (*d.SharedDirector
 	grant := &d.DirectoryGrant{ID: uuid.NewString(), BindingID: id, SubjectType: "workspace", SubjectID: c.WorkspaceID, Access: d.ReadWrite, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
 	mount := &d.WorkspaceMount{ID: uuid.NewString(), BindingID: id, WorkspaceID: c.WorkspaceID, Name: name, GrantID: grant.ID, Access: d.ReadWrite, State: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
+		if e := w.lockActiveWorkspaces(tx, c.WorkspaceID); e != nil {
+			return e
+		}
 		if e := w.Bindings.Create(tx, &d.Binding{ID: id, WorkspaceID: c.WorkspaceID, ExternalRef: "afs-managed:" + v.OperationID, DesiredState: "active", ObservedState: "unknown", Version: 1, CreatedAt: now, UpdatedAt: now}); e != nil {
 			return e
 		}
@@ -129,6 +135,13 @@ type GrantCommand struct {
 }
 
 func (w *Workflow) Grant(ctx context.Context, c GrantCommand) (*d.DirectoryGrant, error) {
+	dir, err := w.Store.GetDirectory(ctx, c.BindingID)
+	if err != nil {
+		return nil, err
+	}
+	if e := w.activeWorkspace(ctx, c.Owner, dir.OwnerWorkspaceID); e != nil {
+		return nil, e
+	}
 	v, e := w.ownedDirectory(ctx, c.Owner, c.BindingID)
 	if e != nil {
 		return nil, e
@@ -201,6 +214,9 @@ func (w *Workflow) Grant(ctx context.Context, c GrantCommand) (*d.DirectoryGrant
 		g.Status = "revoked"
 	}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
+		if e := w.lockActiveWorkspaces(tx, v.OwnerWorkspaceID); e != nil {
+			return e
+		}
 		v.UpdatedAt = now
 		if e := w.Store.LockDirectory(tx, v.BindingID); e != nil {
 			return e
@@ -294,6 +310,9 @@ type MountCommand struct {
 }
 
 func (w *Workflow) Mount(ctx context.Context, c MountCommand) (*d.WorkspaceMount, error) {
+	if e := w.activeWorkspace(ctx, c.Owner, c.WorkspaceID); e != nil {
+		return nil, e
+	}
 	name, e := d.ValidateMountName(c.Name)
 	if e != nil {
 		return nil, e
@@ -377,6 +396,9 @@ func (w *Workflow) Mount(ctx context.Context, c MountCommand) (*d.WorkspaceMount
 		return nil, d.ErrConflict
 	}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
+		if e := w.lockActiveWorkspaces(tx, c.WorkspaceID, directory.OwnerWorkspaceID); e != nil {
+			return e
+		}
 		// The directory row lock and version fence a grant change/revocation racing admission.
 		if e := w.Store.LockDirectory(tx, c.BindingID); e != nil {
 			return e

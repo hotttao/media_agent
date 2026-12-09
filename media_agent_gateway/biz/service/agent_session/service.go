@@ -27,9 +27,10 @@ type ContextProvider interface {
 }
 
 type Service struct {
-	repo        domain.Repository
-	contexts    ContextProvider
-	credentials domain.CredentialIssuer
+	repo            domain.Repository
+	contexts        ContextProvider
+	credentials     domain.CredentialIssuer
+	invocationGuard InvocationGuard
 }
 
 func New(repo domain.Repository, contexts ContextProvider) *Service {
@@ -112,6 +113,14 @@ func (s *Service) List(ctx context.Context, userID, workspaceID string) ([]domai
 }
 
 func (s *Service) RuntimeContext(ctx context.Context, session *domain.Session, authToken string) (AgentContext, error) {
+	if session.InvocationGrantID != "" {
+		if s.invocationGuard == nil {
+			return AgentContext{}, domain.ErrForbidden
+		}
+		if e := s.invocationGuard.ValidateInvocation(ctx, session.InitiatorUserID, session.RootCallerWorkspaceID, session.WorkspaceID, session.UserID, session.InvocationGrantID, session.InvocationGrantRevision); e != nil {
+			return AgentContext{}, e
+		}
+	}
 	if reader, ok := s.contexts.(interface {
 		ResolveVersion(context.Context, string, string, string, int64) (AgentContext, error)
 	}); ok {
@@ -201,3 +210,9 @@ func (s *Service) ResolveCredential(ctx context.Context, token string) (*domain.
 	}
 	return v, nil
 }
+
+type InvocationGuard interface {
+	ValidateInvocation(context.Context, string, string, string, string, string, int64) error
+}
+
+func (s *Service) WithInvocationGuard(g InvocationGuard) *Service { s.invocationGuard = g; return s }

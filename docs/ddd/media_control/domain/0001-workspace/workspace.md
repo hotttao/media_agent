@@ -111,3 +111,13 @@ ApplicationAgentBinding由(application_id,user_id,team_id,name)唯一确定Works
 同一用户调用复用现有 acting-user 与目标授权。跨用户调用必须经过显式 Grant，分别记录 initiator 与 execution principal；不把调用者 Token 换成目标所有者的全权身份。当前尚无此入口，待 IDL/授权策略实现；首个落地切片可限定同用户同企业，但这不表示跨用户能力已开发完成。
 
 授予/撤销是单聚合用例；影响运行准入/挂载/结果交付时发布版本化变更，由对应 Workflow 重新授权，不在 Workspace 仓储中调用 Gateway。
+
+## 调用授权与退出生命周期
+
+WorkspaceInvocationGrant 属于 Workspace 的资源授权，显式授予 user、workspace 或 organization 的 invoke；公开可读不等于可调用。organization Grant 对应组织内明确公开调用，不扩大至跨组织。最终授权检查发起 Workspace 的当前 owner/组织、目标的当前 owner/组织及运行状态；不根据提示词授权。
+
+跨用户调用保留原始 initiator_user_id 和 root_caller_workspace_id，执行主体为目标 Agent 的 owner，调用授权引用绑定 grant_id/revision。调用方仅获取 Call 结果，不获取目标会话/运行凭据。嵌套调用继续使用最初发起人的授权，不能借目标 owner 的私有权限扩大范围。
+
+删除先提交 deleting；owner 失去团队访问许可时进入 access_suspended。二者均禁止新增调用和挂载。清理流程先撤销授权、共享和接收挂载，协调 Gateway 取消涉及的 Call，确认实际卸载及执行结清后才完成删除标记。保留 Workspace 墓碑和资源引用，不物理删除文件；外部失败保持可重试状态。临时鉴权服务不可用不被解释成权限撤销。
+
+删除状态为 `running/stopped -> deleting -> retiring -> deleted`。retiring 持久记录 Call/AFS 清理已经完成，随后独立恢复计算退出，不回到前置卸载等待。工作空间 owner 明确失去访问许可则进入 access_suspended，暂无自动恢复；已有冻结 target 的 AFS 配置升级不属于该流程。

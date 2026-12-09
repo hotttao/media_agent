@@ -3,6 +3,8 @@ package model
 import "time"
 
 type AgentSession struct {
+	InitiatorUserID, RootCallerWorkspaceID, InvocationGrantID                                               string
+	InvocationGrantRevision                                                                                 int64
 	ID, UserID, WorkspaceID, AgentID, AgentType, Title, Status, AgentConfigID, MetadataTargetContextVersion string
 	EnvironmentID                                                                                           string `gorm:"column:environment_id"`
 	ReplicaID                                                                                               string `gorm:"column:replica_id"`

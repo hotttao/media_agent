@@ -1,0 +1,3 @@
+DROP INDEX media_agent_gateway.agent_calls_root_workspace;
+ALTER TABLE media_agent_gateway.agent_calls DROP COLUMN initiator_user_id,DROP COLUMN root_caller_workspace_id,DROP COLUMN execution_user_id,DROP COLUMN invocation_grant_id,DROP COLUMN invocation_grant_revision;
+ALTER TABLE media_agent_gateway.agent_sessions DROP COLUMN initiator_user_id,DROP COLUMN root_caller_workspace_id,DROP COLUMN invocation_grant_id,DROP COLUMN invocation_grant_revision;

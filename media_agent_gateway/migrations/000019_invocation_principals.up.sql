@@ -1,0 +1,3 @@
+ALTER TABLE media_agent_gateway.agent_sessions ADD COLUMN initiator_user_id text NOT NULL DEFAULT '', ADD COLUMN root_caller_workspace_id text NOT NULL DEFAULT '', ADD COLUMN invocation_grant_id text NOT NULL DEFAULT '', ADD COLUMN invocation_grant_revision bigint NOT NULL DEFAULT 0;
+ALTER TABLE media_agent_gateway.agent_calls ADD COLUMN initiator_user_id text NOT NULL DEFAULT '', ADD COLUMN root_caller_workspace_id text NOT NULL DEFAULT '', ADD COLUMN execution_user_id text NOT NULL DEFAULT '', ADD COLUMN invocation_grant_id text NOT NULL DEFAULT '', ADD COLUMN invocation_grant_revision bigint NOT NULL DEFAULT 0;
+CREATE INDEX agent_calls_root_workspace ON media_agent_gateway.agent_calls(root_caller_workspace_id);

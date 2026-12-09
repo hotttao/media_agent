@@ -103,6 +103,15 @@ func (w *Workflow) Plan(ctx context.Context, owner, mountID string, revision int
 		return MountPlan{}, e
 	}
 	target, placement, e := w.workspace(ctx, owner, m.WorkspaceID)
+	if e != nil && m.State == "revoked" {
+		target, e = w.cleanupWorkspace(ctx, m.WorkspaceID)
+		if e == nil && target.OwnerUserID != owner {
+			return MountPlan{}, d.ErrForbidden
+		}
+		if e == nil {
+			placement, e = w.Placements.FindPlacement(ctx, m.WorkspaceID)
+		}
+	}
 	if e != nil {
 		return MountPlan{}, e
 	}
@@ -114,8 +123,24 @@ func (w *Workflow) Plan(ctx context.Context, owner, mountID string, revision int
 		return MountPlan{}, d.ErrConflict
 	}
 	plan := MountPlan{MountID: m.ID, BindingID: m.BindingID, WorkspaceID: m.WorkspaceID, AgentConfigID: target.AgentConfiguration.ID, EnvironmentID: dir.EnvironmentID, Name: m.Name, DirectoryID: dir.ProviderDirectoryID, State: "unmounted", Revision: m.Revision, Access: m.Access}
-	if m.State == "revoked" || dir.State == "revoking" || dir.State == "revoked" {
+	if m.State == "revoked" || dir.State == "revoking" || dir.State == "revoked" || target.DesiredState != "running" && target.DesiredState != "stopped" {
 		return plan, nil
+	}
+	source, e := w.cleanupWorkspace(ctx, dir.OwnerWorkspaceID)
+	if e != nil {
+		return MountPlan{}, e
+	}
+	if source.DesiredState != "running" && source.DesiredState != "stopped" {
+		return plan, nil
+	}
+	if w.Teams != nil {
+		facts, e := w.Teams.Authorize(ctx, source.OwnerUserID, source.TeamID, "view")
+		if e != nil {
+			return MountPlan{}, e
+		}
+		if !facts.Allowed || facts.OrganizationID != dir.OrganizationID {
+			return plan, nil
+		}
 	}
 	if dir.State != "active" {
 		return MountPlan{}, d.ErrConflict

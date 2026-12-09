@@ -3,6 +3,7 @@ package model
 import "time"
 
 type AgentTask struct {
+	SubmissionStarted                        bool
 	ID, WorkspaceID, RequestedBy             string
 	SessionID                                *string
 	TopologyID                               *string

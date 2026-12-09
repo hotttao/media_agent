@@ -287,3 +287,21 @@ func TestCreationProxyBypassesInternalServices(t *testing.T) {
 		t.Fatal("proxy policy replaced runtime identity")
 	}
 }
+
+func TestRetiringNeverCreatedWorkspaceStillFencesStaleEnsure(t *testing.T) {
+	p, spec := testPolicy(t)
+	engine := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Errorf("retired workspace attempted native creation: %s", r.Method)
+		}
+		w.WriteHeader(404)
+	}))
+	defer engine.Close()
+	svc := Service{Policy: p, Engine: &Engine{HTTP: engine.Client(), Base: engine.URL + "/v1.45"}}
+	if done, e := svc.Retire(context.Background(), spec); e != nil || !done {
+		t.Fatal("empty workspace retirement failed", e)
+	}
+	if _, e := svc.Ensure(context.Background(), State{Spec: spec, Version: 1}, "", "fixture", false); !errors.Is(e, ErrConflict) {
+		t.Fatal("stale Ensure recreated never-started workspace", e)
+	}
+}

@@ -169,3 +169,11 @@ _禁用替代词_：Shell Command、MCP Tool、Agent Task
 **Workspace Invocation Grant（工作空间调用授权）**:
 目标资源所有者授予指定调用主体的受限 Agent 调用权限，独立于读取 Workspace 配置的权限。
 _禁用替代词_：Public Visibility、Workspace Manage、Session Token
+
+**Workspace Invocation Grant（工作空间调用授权）**:
+资源管理者显式允许指定用户、来源工作空间或组织内主体调用目标 Agent 的许可；不包含管理目标资源的权利。
+_禁用替代词_：Read Permission、目录 Grant、用户登录状态
+
+**Workspace Retirement（工作空间退出）**:
+停止受理新工作、结清在途调用和共享挂载、回收运行实例并保留业务墓碑的过程。
+_禁用替代词_：物理文件删除、仅停止容器

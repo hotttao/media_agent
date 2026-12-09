@@ -3,11 +3,13 @@ package client
 import (
 	"context"
 	"errors"
+	core "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
+	kubefake "k8s.io/client-go/kubernetes/fake"
 	contract "media_agent/hertz_infra/agentworkload"
 	"testing"
 )
@@ -67,4 +69,44 @@ func TestNativeWorkloadCASAndOwnedFields(t *testing.T) {
 	if _, e = adapter.Read(ctx, spec); !errors.Is(e, ErrWorkloadConflict) {
 		t.Fatal("foreign labels adopted")
 	}
+}
+
+func TestRetirementWaitsForNativePodsAndRejectsForeignSpec(t *testing.T) {
+	ctx := context.Background()
+	spec := workloadSpec()
+	name := contract.Name(spec.EnvironmentID, spec.WorkspaceID)
+	obj := &unstructured.Unstructured{Object: map[string]any{"apiVersion": contract.APIVersion, "kind": "AgentWorkload", "spec": spec.Object()}}
+	obj.SetName(name)
+	obj.SetNamespace(spec.Namespace)
+	obj.SetUID(types.UID("owned-uid"))
+	obj.SetLabels(spec.Labels())
+	api := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), obj)
+	pod := &core.Pod{ObjectMeta: metav1.ObjectMeta{Name: name + "-0", Namespace: spec.Namespace, Labels: spec.Labels()}}
+	native := kubefake.NewSimpleClientset(pod)
+	adapter := KubernetesWorkloads{API: api, Native: native, EnvironmentID: spec.EnvironmentID, Namespace: spec.Namespace}
+	wrong := spec
+	wrong.AgentConfigID = "foreign"
+	if _, e := adapter.Retire(ctx, wrong); e == nil {
+		t.Fatal("foreign spec retired owned workload")
+	}
+	if done, e := adapter.Retire(ctx, spec); e != nil || done {
+		t.Fatal("retirement skipped persistent retirement intent", e)
+	}
+	if done, e := adapter.Retire(ctx, spec); e != nil || done {
+		t.Fatal("remaining Pod ignored", e)
+	}
+	if e := native.CoreV1().Pods(spec.Namespace).Delete(ctx, pod.Name, metav1.DeleteOptions{}); e != nil {
+		t.Fatal(e)
+	}
+	if done, e := adapter.Retire(ctx, spec); e != nil || !done {
+		t.Fatal("retirement did not converge", e)
+	}
+	current, e := api.Resource(workloadGVR).Namespace(spec.Namespace).Get(ctx, name, metav1.GetOptions{})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = adapter.Save(ctx, &NativeWorkload{Spec: spec, Version: 1, Revision: current.GetResourceVersion()}); !errors.Is(e, ErrWorkloadConflict) {
+		t.Fatal("retired workload was resurrected", e)
+	}
+
 }

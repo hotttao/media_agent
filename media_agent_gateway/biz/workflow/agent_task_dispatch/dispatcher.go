@@ -123,6 +123,12 @@ func (d *Dispatcher) dispatch(ctx context.Context, taskID string) error {
 		apiKey = ""
 		token = ""
 	}
+	if marker, ok := d.tasks.(taskdomain.SubmissionMarkerRepository); ok {
+		if e := marker.MarkSubmissionStarted(ctx, task.ID); e != nil {
+			return e
+		}
+	}
+	task.SubmissionStarted = true
 	turn, err := runtime.SubmitTurn(ctx, client.SubmitTurnInput{SessionID: session.ID, IdempotencyKey: task.ID, ContextVersion: session.ContextVersion, Input: input, APIKey: apiKey, SessionToken: token})
 	if err != nil {
 		return d.submitFailure(ctx, task, err)
@@ -239,7 +245,7 @@ func (d *Dispatcher) cancel(ctx context.Context, taskID string) error {
 		return nil
 	}
 	recovery, _ := d.tasks.(taskdomain.CancellationRecoveryRepository)
-	if task.TurnID == "" && task.Attempt == 0 {
+	if task.TurnID == "" && !task.SubmissionStarted {
 		if recovery != nil {
 			return recovery.RecordCancellationObservation(ctx, task.ID, "", true, d.now())
 		}

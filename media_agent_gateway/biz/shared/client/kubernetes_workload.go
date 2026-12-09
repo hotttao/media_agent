@@ -116,7 +116,7 @@ func (k KubernetesWorkloads) Save(ctx context.Context, s *NativeWorkload) error 
 	if e != nil {
 		return e
 	}
-	if current.GetResourceVersion() != s.Revision || current.GetDeletionTimestamp() != nil {
+	if current.GetResourceVersion() != s.Revision || current.GetDeletionTimestamp() != nil || current.GetAnnotations()[contract.Group+"/retired"] == "true" {
 		return ErrWorkloadConflict
 	}
 	for key, value := range s.Spec.Labels() {
@@ -142,4 +142,75 @@ func (k KubernetesWorkloads) Save(ctx context.Context, s *NativeWorkload) error 
 		return ErrWorkloadConflict
 	}
 	return e
+}
+
+func (k KubernetesWorkloads) Retire(ctx context.Context, s contract.Spec) (bool, error) {
+	if s.Driver != "kubernetes" || s.EnvironmentID != k.EnvironmentID || s.Namespace != k.Namespace || k.Native == nil {
+		return false, ErrWorkloadConflict
+	}
+	name := contract.Name(s.EnvironmentID, s.WorkspaceID)
+	api := k.API.Resource(workloadGVR).Namespace(k.Namespace)
+	cr, e := api.Get(ctx, name, metav1.GetOptions{})
+	if e != nil && !apierrors.IsNotFound(e) {
+		return false, e
+	}
+	if apierrors.IsNotFound(e) {
+		retired := s
+		retired.Replicas = 0
+		tombstone := &unstructured.Unstructured{Object: map[string]any{"apiVersion": contract.APIVersion, "kind": "AgentWorkload", "spec": retired.Object()}}
+		tombstone.SetName(name)
+		tombstone.SetNamespace(k.Namespace)
+		tombstone.SetLabels(s.Labels())
+		tombstone.SetAnnotations(map[string]string{contract.Group + "/retired": "true", contract.TargetVersionAnnotation: "1"})
+		if _, e = api.Create(ctx, tombstone, metav1.CreateOptions{}); e != nil {
+			return false, e
+		}
+		return false, nil
+	}
+	if e == nil {
+		actual, e := contract.Decode(cr.Object["spec"])
+		if e != nil {
+			return false, e
+		}
+		actual.Replicas = s.Replicas
+		if !actual.Equal(s) {
+			return false, ErrWorkloadConflict
+		}
+		for key, value := range s.Labels() {
+			if cr.GetLabels()[key] != value {
+				return false, ErrWorkloadConflict
+			}
+		}
+		if cr.GetAnnotations()[contract.Group+"/retired"] != "true" {
+			actual.Replicas = 0
+			cr.Object["spec"] = actual.Object()
+			annotations := cr.GetAnnotations()
+			if annotations == nil {
+				annotations = map[string]string{}
+			}
+			annotations[contract.Group+"/retired"] = "true"
+			cr.SetAnnotations(annotations)
+			if _, e = api.Update(ctx, cr, metav1.UpdateOptions{}); e != nil {
+				return false, e
+			}
+			return false, nil
+		}
+		retiredSpec, e := contract.Decode(cr.Object["spec"])
+		if e != nil || retiredSpec.Replicas != 0 {
+			return false, ErrWorkloadConflict
+		}
+	}
+	// Keep the retired CR/zero-replica StatefulSet as a fence against stale Ensure.
+	sts, e := k.Native.AppsV1().StatefulSets(k.Namespace).Get(ctx, name, metav1.GetOptions{})
+	if e != nil && !apierrors.IsNotFound(e) {
+		return false, e
+	}
+	if e == nil && (sts.Spec.Replicas == nil || *sts.Spec.Replicas != 0 || sts.Status.ObservedGeneration < sts.Generation) {
+		return false, nil
+	}
+	pods, e := k.Native.CoreV1().Pods(k.Namespace).List(ctx, metav1.ListOptions{LabelSelector: labels.SelectorFromSet(s.Labels()).String()})
+	if e != nil {
+		return false, e
+	}
+	return len(pods.Items) == 0, nil
 }

@@ -393,7 +393,7 @@ func (w *MCPGateway) Call(ctx context.Context, credentials MCPCredentials, metho
 			if callErr != nil {
 				outcome = "failed"
 			}
-			slog.InfoContext(ctx, "mcp_invocation", "method", method, "session_id", auditScope.SessionID, "workspace_id", auditScope.WorkspaceID, "user_id", auditScope.UserID, "turn_id", credentials.TurnID, "replica_id", credentials.ReplicaID, "execution_epoch", credentials.ExecutionEpoch, "outcome", outcome)
+			slog.InfoContext(ctx, "mcp_invocation", "method", method, "session_id", auditScope.SessionID, "workspace_id", auditScope.WorkspaceID, "user_id", auditScope.UserID, "initiator_user_id", auditScope.InitiatorUserID, "root_caller_workspace_id", auditScope.RootCallerWorkspaceID, "turn_id", credentials.TurnID, "replica_id", credentials.ReplicaID, "execution_epoch", credentials.ExecutionEpoch, "outcome", outcome)
 		}
 	}()
 	if listField(method) == "" && !slices.Contains([]string{"tools/call", "prompts/get", "resources/read"}, method) {

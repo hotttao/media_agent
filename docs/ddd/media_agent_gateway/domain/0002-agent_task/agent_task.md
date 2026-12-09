@@ -80,3 +80,7 @@ Agent Call 的子执行、父结果输入、Builder 决定续接及 Reflection �
 Task 的 source/source_resource_id 关联业务来源，不能接受普通调用方伪造可信结果来源。call dispatch、result batch、proposal decision、reflection window 各使用稳定来源键；超时先查该键的 Task/Agent 接收凭证，不生成新任务重跑模型。
 
 支持带 provenance 的接收协议后，已作为 tool_result 接受的 Call Result 可使交付 Task 以对应 receipt 结束，不再要求另起 Turn。该协议尚未实现；不能把现有 dispatcher 只接受 turn_id 的行为描述成已经支持上述回执。
+
+## 远程提交意图
+
+submission_started 记录派发是否跨过 SubmitTurn 边界，在发送前以 running 状态 CAS 持久写入；attempt 仅表示 worker 领取尝试。未跨提交边界的取消无需查询不存在的 Turn；已跨边界但结果未知时只按原幂等键查询。历史已有 attempt 的任务保守迁移为 started，不能推断其从未提交。

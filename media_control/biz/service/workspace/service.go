@@ -115,7 +115,7 @@ func (s *Service) Get(ctx context.Context, id, userID string) (*domain.Configure
 	if err != nil {
 		return nil, err
 	}
-	if value.TeamID == "" {
+	if value.TeamID == "" || value.DesiredState != "running" && value.DesiredState != "stopped" {
 		return nil, domain.ErrNotFound
 	}
 	decision, err := s.teams.Authorize(ctx, userID, value.TeamID, "view")
@@ -260,7 +260,7 @@ func (s *Service) CheckAccess(ctx context.Context, workspaceID, userID, action s
 	if err != nil {
 		return false, err
 	}
-	if value.TeamID == "" || value.OrganizationID == "" || value.DesiredState == "deleted" {
+	if value.TeamID == "" || value.OrganizationID == "" || value.DesiredState != "running" && value.DesiredState != "stopped" {
 		return false, nil
 	}
 	permission := action
