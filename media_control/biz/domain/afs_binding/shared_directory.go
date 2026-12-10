@@ -49,6 +49,7 @@ func Allows(ceiling, requested Access) bool {
 // SharedDirectory is a native AFS Binding extension. Legacy bindings retain
 // their IDs and do not acquire native credentials or sharing rights implicitly.
 type SharedDirectory struct {
+	ManagedProjectID                                                           string
 	BindingID, OwnerWorkspaceID, OrganizationID, EnvironmentID, Name           string
 	ProviderDirectoryID, Permission, OperationID, State, ErrorCode, KeyVersion string
 	CredentialCiphertext                                                       []byte

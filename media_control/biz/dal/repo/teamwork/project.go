@@ -3,6 +3,7 @@ package teamwork
 import (
 	"context"
 	"errors"
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"media_agent/media_control/biz/dal"
@@ -11,7 +12,7 @@ import (
 )
 
 func projectDomain(v model.TeamworkProject) *d.Project {
-	return &d.Project{ID: v.ID, OrganizationID: v.OrganizationID, TeamID: v.TeamID, OwnerUserID: v.OwnerUserID, CoordinatorWorkspaceID: v.CoordinatorWorkspaceID, Name: v.Name, Description: v.Description, State: v.State, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &d.Project{SharedEnabled: v.SharedEnabled, SharedBindingID: v.SharedBindingID, ResourceState: v.ResourceState, ResourceVersion: v.ResourceVersion, ResourceErrorCode: v.ResourceErrorCode, RequestKey: v.RequestKey, RequestHash: v.RequestHash, ID: v.ID, OrganizationID: v.OrganizationID, TeamID: v.TeamID, OwnerUserID: v.OwnerUserID, CoordinatorWorkspaceID: v.CoordinatorWorkspaceID, Name: v.Name, Description: v.Description, State: v.State, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 func (r *Repository) GetProject(ctx context.Context, id string, lock bool) (*d.Project, error) {
 	var row model.TeamworkProject
@@ -51,8 +52,12 @@ func (r *Repository) ProjectsForWorkspace(ctx context.Context, workspace string)
 	return out, nil
 }
 func (r *Repository) CreateProject(ctx context.Context, v *d.Project, m *d.ProjectMember) error {
-	row := model.TeamworkProject{ID: v.ID, OrganizationID: v.OrganizationID, TeamID: v.TeamID, OwnerUserID: v.OwnerUserID, CoordinatorWorkspaceID: v.CoordinatorWorkspaceID, Name: v.Name, Description: v.Description, State: v.State, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	row := model.TeamworkProject{SharedEnabled: v.SharedEnabled, SharedBindingID: v.SharedBindingID, ResourceState: v.ResourceState, ResourceVersion: v.ResourceVersion, ResourceErrorCode: v.ResourceErrorCode, RequestKey: v.RequestKey, RequestHash: v.RequestHash, ID: v.ID, OrganizationID: v.OrganizationID, TeamID: v.TeamID, OwnerUserID: v.OwnerUserID, CoordinatorWorkspaceID: v.CoordinatorWorkspaceID, Name: v.Name, Description: v.Description, State: v.State, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 	if e := dal.FromContext(ctx, r.db).Create(&row).Error; e != nil {
+		var pg *pgconn.PgError
+		if errors.As(e, &pg) && pg.Code == "23505" {
+			return d.ErrConflict
+		}
 		return e
 	}
 	return r.SaveProjectMember(ctx, m)
@@ -75,11 +80,25 @@ func (r *Repository) ProjectMembers(ctx context.Context, id string) ([]d.Project
 	}
 	out := make([]d.ProjectMember, 0, len(rows))
 	for _, v := range rows {
-		out = append(out, d.ProjectMember{ID: v.ID, ProjectID: v.ProjectID, WorkspaceID: v.WorkspaceID, State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt})
+		out = append(out, d.ProjectMember{MountConsent: v.MountConsent, MountID: v.MountID, ID: v.ID, ProjectID: v.ProjectID, WorkspaceID: v.WorkspaceID, State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt})
 	}
 	return out, nil
 }
 func (r *Repository) SaveProjectMember(ctx context.Context, v *d.ProjectMember) error {
-	row := model.TeamworkProjectMember{ID: v.ID, ProjectID: v.ProjectID, WorkspaceID: v.WorkspaceID, State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
-	return dal.FromContext(ctx, r.db).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "project_id"}, {Name: "workspace_id"}}, DoUpdates: clause.AssignmentColumns([]string{"state", "updated_at"})}).Create(&row).Error
+	row := model.TeamworkProjectMember{MountConsent: v.MountConsent, MountID: v.MountID, ID: v.ID, ProjectID: v.ProjectID, WorkspaceID: v.WorkspaceID, State: v.State, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return dal.FromContext(ctx, r.db).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "project_id"}, {Name: "workspace_id"}}, DoUpdates: clause.AssignmentColumns([]string{"state", "updated_at", "mount_consent", "mount_id"})}).Create(&row).Error
+}
+
+func (r *Repository) FindProjectByKey(ctx context.Context, owner, key string) (*d.Project, error) {
+	var row model.TeamworkProject
+	if e := dal.FromContext(ctx, r.db).Where("owner_user_id=? AND request_key=? AND request_key<>''", owner, key).Take(&row).Error; e != nil {
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			return nil, d.ErrNotFound
+		}
+		return nil, e
+	}
+	return projectDomain(row), nil
+}
+func (r *Repository) EnqueueProjectChange(ctx context.Context, e *d.ProjectChange) error {
+	return dal.FromContext(ctx, r.db).Create(&model.TeamworkProjectOutbox{ID: e.ID, ProjectID: e.ProjectID, OrganizationID: e.OrganizationID, CoordinatorWorkspaceID: e.CoordinatorWorkspaceID, ProjectVersion: e.Version, State: e.State, AvailableAt: e.AvailableAt, CreatedAt: e.CreatedAt}).Error
 }

@@ -4,7 +4,7 @@
 
 ## 当前范围
 
-当前 UI Platform 提供 Workspace Shell，以及 Sessions、Chat、Workspace Settings 三个内置 App；管理员还可从 Menubar 进入平台级 User Management 页面。User Management 不属于某个 Workspace，因此不占用 Workspace Slot。暂不实现 plugin loader、内置工具 App、复杂 Workspace 配置、拖拽布局和弹出窗口。
+当前 UI Platform 提供 Workspace Shell，以及 Sessions、Chat、Workspace Settings 等内置 App；跨 Workspace Teamwork 使用平台级管理页面；管理员还可从 Menubar 进入平台级 User Management 页面。User Management 不属于某个 Workspace，因此不占用 Workspace Slot。暂不实现 plugin loader、内置工具 App、复杂 Workspace 配置、拖拽布局和弹出窗口。
 
 ## 阅读顺序
 
@@ -43,3 +43,5 @@ Agent Prompt/Skill/MCP 管理、Workspace 固定配置及明确更新见 [agent-
 个人 API Token 签发、一次性明文展示与撤销见 [api-token-flow.md](api-token-flow.md)。
 
 会话状态与平台/应用共享组件见 [ADR 0008](decisions/0008-shared-session-runtime.md)、[实现规格](../../spec/ui-platform-agent-platform-alignment.md) 和 [SDK 接入说明](../../../packages/platform-ui-sdk/README.md)。
+
+跨 Workspace Teamwork 管理与协调会话见 [teamwork-flow.md](teamwork-flow.md) 和 [ADR 0009](decisions/0009-teamwork-platform-page.md)。

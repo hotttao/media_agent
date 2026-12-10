@@ -151,10 +151,10 @@ func bounded(n int) int {
 	return n
 }
 func callRow(v *d.Call) *model.AgentCall {
-	return &model.AgentCall{InitiatorUserID: v.InitiatorUserID, RootCallerWorkspaceID: v.RootCallerWorkspaceID, ExecutionUserID: v.ExecutionUserID, InvocationGrantID: v.InvocationGrantID, InvocationGrantRevision: v.InvocationGrantRevision, CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: string(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &model.AgentCall{ProjectRunID: v.ProjectRunID, ProjectMemberID: v.ProjectMemberID, ProjectRosterVersion: v.ProjectRosterVersion, InitiatorUserID: v.InitiatorUserID, RootCallerWorkspaceID: v.RootCallerWorkspaceID, ExecutionUserID: v.ExecutionUserID, InvocationGrantID: v.InvocationGrantID, InvocationGrantRevision: v.InvocationGrantRevision, CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: string(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 func callDomain(v model.AgentCall) *d.Call {
-	return &d.Call{InitiatorUserID: v.InitiatorUserID, RootCallerWorkspaceID: v.RootCallerWorkspaceID, ExecutionUserID: v.ExecutionUserID, InvocationGrantID: v.InvocationGrantID, InvocationGrantRevision: v.InvocationGrantRevision, CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: d.Phase(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &d.Call{ProjectRunID: v.ProjectRunID, ProjectMemberID: v.ProjectMemberID, ProjectRosterVersion: v.ProjectRosterVersion, InitiatorUserID: v.InitiatorUserID, RootCallerWorkspaceID: v.RootCallerWorkspaceID, ExecutionUserID: v.ExecutionUserID, InvocationGrantID: v.InvocationGrantID, InvocationGrantRevision: v.InvocationGrantRevision, CancelRequested: v.CancelRequested, ID: v.ID, OwnerUserID: v.OwnerUserID, OrganizationID: v.OrganizationID, CallerWorkspaceID: v.CallerWorkspaceID, ParentSessionID: v.ParentSessionID, ParentCallID: v.ParentCallID, TargetWorkspaceID: v.TargetWorkspaceID, ChildSessionID: v.ChildSessionID, InitialTaskID: v.InitialTaskID, RequestKey: v.RequestKey, RequestHash: v.RequestHash, DeliveryPolicy: v.DeliveryPolicy, Phase: d.Phase(v.Phase), ResultRevision: v.ResultRevision, Version: v.Version, ResultJSON: v.ResultJSON, ErrorCode: v.ErrorCode, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 
 // LockAdmission serializes invocation creation with settling in the caller's
@@ -179,4 +179,26 @@ func (r *Repository) WorkspaceFenced(ctx context.Context, id string) (bool, erro
 	var count int64
 	e := dal.FromContext(ctx, r.db).Table("media_agent_gateway.workspace_call_fences").Where("workspace_id=?", id).Count(&count).Error
 	return count > 0, e
+}
+
+// DeliveryCall resolves trusted continuation provenance, never presentation text.
+func (r *Repository) DeliveryCall(ctx context.Context, delivery, parent, task string) (*d.Call, error) {
+	var row model.AgentCall
+	e := dal.FromContext(ctx, r.db).Table("media_agent_gateway.agent_calls c").Select("c.*").Joins("JOIN media_agent_gateway.agent_call_deliveries d ON d.call_id=c.id").Where("d.id=? AND d.parent_session_id=? AND d.parent_task_id=?", delivery, parent, task).Take(&row).Error
+	if e != nil {
+		return nil, mapped(e)
+	}
+	return callDomain(row), nil
+}
+func (r *Repository) CallsForRun(ctx context.Context, run, after string, limit int) ([]d.Call, error) {
+	var rows []model.AgentCall
+	e := dal.FromContext(ctx, r.db).Where("project_run_id=? AND id>?", run, after).Order("id").Limit(bounded(limit)).Find(&rows).Error
+	if e != nil {
+		return nil, e
+	}
+	out := make([]d.Call, 0, len(rows))
+	for _, v := range rows {
+		out = append(out, *callDomain(v))
+	}
+	return out, nil
 }

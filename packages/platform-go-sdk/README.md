@@ -97,3 +97,22 @@ go test ./packages/platform-go-sdk/...
 `e2e/` 使用真实 HTTP 服务连接生成 client，验证凭证边界、错误状态、中继归属和 SSE，不调用模型。
 
 `examples/runtime-smoke` 是显式启用的真实 Codex 验收程序，从 stdin JSON 接收 `base`, `app`, `secret`, `external`, `team`, `authFile`。需使用独立测试应用、用户和 Team Grant；程序创建连接、绑定 Workspace、执行真实推理、校验历史和断点续接、中断下一轮，最后撤销连接。不要在 shell 命令参数中放密钥。运行环境的测试容器与 Workspace 由部署侧按测试 ID 清理。
+
+## Teamwork 项目管理
+
+`NewTeamwork` 是独立的平台管理入口，使用个人 API Token（`api.access`）访问公开网关，经 Ory 当前身份校验。应用 `As(...)` 的 scope 不授予项目管理权限；不要使用内部服务凭证或把 Token 发往浏览器。
+
+```go
+teamwork, err := platformsdk.NewTeamwork(platformsdk.TeamworkConfig{
+    BaseURL: platformURL,
+    Token: func(ctx context.Context) (string, error) { return os.Getenv("PLATFORM_API_TOKEN"), nil },
+})
+project, err := teamwork.CreateProject(ctx, platformsdk.TeamworkCreateInput{
+    CoordinatorWorkspaceID: workspaceID, Name: "Review", Description: "Review the shared files",
+    RequestKey: operationID, SharedDirectory: true,
+})
+```
+
+`UpdateProject`、`PutProjectMember`、`DeleteProject`、`CloseRun` 保留显式 `ExpectedVersion`；409 后重新读取并由调用者决定重试，不自动覆盖。成员 `Confirm` 与 `MountConsent: "allow"/"revoke"` 相互独立，服务端核验接收 owner。共享资源未 ready 不可开始新 Run。
+
+`CreateRun` / `RegisterProjectSession`、`ListRuns` / `ListProjectSessions`、`GetRun`、`GetRunTimeline` 和 `SendProjectChat` 复用生成客户端。聊天返回 Task 受理结果，使用 `GetProjectTask` 等待真实 Turn，必要时 `CancelProjectTask`；202 不代表模型完成。分页沿 `NextCursor`；时间线只提供当前 Run 的委派结果，不暴露成员完整会话。Token provider 每次调用求值，支持轮换，不复用应用缓存。

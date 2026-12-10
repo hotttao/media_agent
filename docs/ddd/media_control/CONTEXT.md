@@ -185,3 +185,11 @@ _禁用替代词_：Auth Team Grant、任意 project_id
 **Alias Epoch（别名代次）**:
 同一 Workspace 挂载别名的单调受理代次；用于隔离释放前命令与复用后的新挂载。
 _禁用替代词_：Mount Revision、Instance Incarnation
+
+**Project Roster Candidate（项目候选成员）**:
+在项目组织与当前调用资格内可被提议加入名单的 Workspace；候选可见不代表已经加入、同意挂载或可立即运行。
+_禁用替代词_：Project Member、Invocation Grant、Mount Consent
+
+**Project Mount Consent（项目挂载同意）**:
+接收 Workspace owner 对项目专属共享目录的明确挂载许可，独立于名单确认，并随成员退出失效。
+_禁用替代词_：Roster Membership、Public Visibility、Invoke Permission

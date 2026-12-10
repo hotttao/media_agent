@@ -26,6 +26,22 @@ export default defineConfig({
         target: "http://127.0.0.1:8011",
         changeOrigin: true,
       },
+      "^/api/v1/teamwork-projects/[^/]+/(runs|sessions)": {
+        target: "http://127.0.0.1:8006",
+        changeOrigin: true,
+      },
+      "/api/v1/teamwork-runs": {
+        target: "http://127.0.0.1:8006",
+        changeOrigin: true,
+      },
+      "/api/v1/agent-tasks": {
+        target: "http://127.0.0.1:8006",
+        changeOrigin: true,
+      },
+      "/api/v1/teamwork-projects": {
+        target: "http://127.0.0.1:8007",
+        changeOrigin: true,
+      },
       "/api/v1/prompts": {
         target: "http://127.0.0.1:8007",
         changeOrigin: true,
@@ -50,10 +66,13 @@ export default defineConfig({
     },
   },
   resolve: {
-    dedupe:["react","react-dom"],
+    dedupe: ["react", "react-dom"],
     alias: {
       "@": resolve(__dirname, "./src"),
-      "@media/platform-ui-sdk": resolve(__dirname,"../packages/platform-ui-sdk/src/index.ts"),
+      "@media/platform-ui-sdk": resolve(
+        __dirname,
+        "../packages/platform-ui-sdk/src/index.ts",
+      ),
     },
   },
 });

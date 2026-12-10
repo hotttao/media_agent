@@ -1,0 +1,33 @@
+syntax="proto3";
+package media_agent_gateway.teamwork_project_runtime;
+import "api.proto";
+import "google/api/annotations.proto";
+option go_package="media_agent_gateway/teamwork_project_runtime";
+service TeamworkProjectRuntimeService {
+ rpc CreateRun(CreateRunRequest)returns(RunResponse){option(api.post)="/api/v1/teamwork-projects/:project_id/runs";option(google.api.http)={post:"/api/v1/teamwork-projects/{project_id}/runs" body:"*"};}
+ rpc ListRuns(ListRunsRequest)returns(RunsResponse){option(api.get)="/api/v1/teamwork-projects/:project_id/runs";option(google.api.http)={get:"/api/v1/teamwork-projects/{project_id}/runs"};}
+ rpc GetRun(RunRequest)returns(RunDetailResponse){option(api.get)="/api/v1/teamwork-runs/:run_id";option(google.api.http)={get:"/api/v1/teamwork-runs/{run_id}"};}
+ rpc GetRunTimeline(TimelineRequest)returns(TimelineResponse){option(api.get)="/api/v1/teamwork-runs/:run_id/timeline";option(google.api.http)={get:"/api/v1/teamwork-runs/{run_id}/timeline"};}
+ rpc CloseRun(CloseRunRequest)returns(RunResponse){option(api.post)="/api/v1/teamwork-runs/:run_id/close";option(google.api.http)={post:"/api/v1/teamwork-runs/{run_id}/close" body:"*"};}
+ rpc SendProjectChat(ChatRequest)returns(ChatResponse){option(api.post)="/api/v1/teamwork-runs/:run_id/chat";option(google.api.http)={post:"/api/v1/teamwork-runs/{run_id}/chat" body:"*"};}
+ rpc RegisterProjectSession(CreateRunRequest)returns(RunResponse){option(api.post)="/api/v1/teamwork-projects/:project_id/sessions";option(google.api.http)={post:"/api/v1/teamwork-projects/{project_id}/sessions" body:"*"};}
+ rpc ListProjectSessions(ListRunsRequest)returns(SessionsResponse){option(api.get)="/api/v1/teamwork-projects/:project_id/sessions";option(google.api.http)={get:"/api/v1/teamwork-projects/{project_id}/sessions"};}
+ rpc ApplyProjectChanged(ProjectEventRequest)returns(ProjectEventResponse){option(api.post)="/api/v1/internal/teamwork-project-events";option(google.api.http)={post:"/api/v1/internal/teamwork-project-events" body:"*"};}
+}
+message CreateRunRequest{string project_id=1[(api.path)="project_id"];string request_key=2[(api.body)="request_key"];string session_id=3[(api.body)="session_id"];string title=4[(api.body)="title"];}
+message ListRunsRequest{string project_id=1[(api.path)="project_id"];string after=2[(api.query)="after"];int32 limit=3[(api.query)="limit"];}
+message RunRequest{string run_id=1[(api.path)="run_id"];}
+message CloseRunRequest{string run_id=1[(api.path)="run_id"];int64 expected_version=2[(api.body)="expected_version"];}
+message ChatRequest{string run_id=1[(api.path)="run_id"];string request_key=2[(api.body)="request_key"];string message=3[(api.body)="message"];}
+message RunResponse{string id=1;string project_id=2;string coordinator_workspace_id=3;string coordinator_session_id=4;int64 roster_version=5;string state=6;int64 version=7;string created_at=8;}
+message SessionLink{string run_id=1;string member_id=2;string workspace_id=3;string session_id=4;string role=5;string call_id=6;string parent_session_id=7;string created_at=8;}
+message RunsResponse{repeated RunResponse runs=1;string next_cursor=2;}
+message RunDetailResponse{RunResponse run=1;repeated SessionLink sessions=2;}
+message SessionsResponse{repeated SessionLink sessions=1;string next_cursor=2;}
+message ChatResponse{string task_id=1;string session_id=2;string status=3;string turn_id=4;}
+message ProjectEventRequest{string event_id=1[(api.body)="event_id"];string project_id=2[(api.body)="project_id"];string organization_id=3[(api.body)="organization_id"];string coordinator_workspace_id=4[(api.body)="coordinator_workspace_id"];int64 project_version=5[(api.body)="project_version"];string state=6[(api.body)="state"];}
+message ProjectEventResponse{bool applied=1;int32 cancelled_task_count=2;}
+
+message TimelineRequest{string run_id=1[(api.path)="run_id"];string after=2[(api.query)="after"];int32 limit=3[(api.query)="limit"];}
+message TimelineCall{string call_id=1;string member_id=2;string workspace_id=3;string session_id=4;string status=5;int64 result_revision=6;string result_json=7;string error_code=8;string created_at=9;string updated_at=10;}
+message TimelineResponse{repeated TimelineCall calls=1;string next_cursor=2;}

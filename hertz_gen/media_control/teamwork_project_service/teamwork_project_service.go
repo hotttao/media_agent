@@ -17,6 +17,12 @@ var (
 )
 
 type Client interface {
+	UpdateProject(context context.Context, req *teamwork_project.UpdateRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ProjectResponse, rawResponse *protocol.Response, err error)
+
+	ListRosterCandidates(context context.Context, req *teamwork_project.CandidatesRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.CandidatesResponse, rawResponse *protocol.Response, err error)
+
+	GetProjectContext(context context.Context, req *teamwork_project.ProjectRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ContextResponse, rawResponse *protocol.Response, err error)
+
 	CreateProject(context context.Context, req *teamwork_project.CreateRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ProjectResponse, rawResponse *protocol.Response, err error)
 
 	ListProjects(context context.Context, req *teamwork_project.ListRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ProjectsResponse, rawResponse *protocol.Response, err error)
@@ -41,6 +47,81 @@ func NewTeamworkProjectServiceClient(hostUrl string, ops ...Option) (Client, err
 	return &TeamworkProjectServiceClient{
 		client: cli,
 	}, nil
+}
+
+func (s *TeamworkProjectServiceClient) UpdateProject(context context.Context, req *teamwork_project.UpdateRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ProjectResponse, rawResponse *protocol.Response, err error) {
+	httpResp := &teamwork_project.ProjectResponse{}
+	ret, err := s.client.r().
+		setContext(context).
+		setQueryParams(map[string]interface{}{}).
+		setPathParams(map[string]string{
+			"project_id": req.GetProjectId(),
+		}).
+		addHeaders(map[string]string{}).
+		setFormParams(map[string]string{}).
+		setFormFileParams(map[string]string{}).
+		setBodyParam(req).
+		setRequestOption(reqOpt...).
+		setResult(httpResp).
+		execute("PUT", "/api/v1/teamwork-projects/:project_id")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	resp = httpResp
+	rawResponse = ret.rawResponse
+	return resp, rawResponse, nil
+}
+
+func (s *TeamworkProjectServiceClient) ListRosterCandidates(context context.Context, req *teamwork_project.CandidatesRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.CandidatesResponse, rawResponse *protocol.Response, err error) {
+	httpResp := &teamwork_project.CandidatesResponse{}
+	ret, err := s.client.r().
+		setContext(context).
+		setQueryParams(map[string]interface{}{
+			"after": req.GetAfter(),
+			"limit": req.GetLimit(),
+		}).
+		setPathParams(map[string]string{
+			"project_id": req.GetProjectId(),
+		}).
+		addHeaders(map[string]string{}).
+		setFormParams(map[string]string{}).
+		setFormFileParams(map[string]string{}).
+		setBodyParam(req).
+		setRequestOption(reqOpt...).
+		setResult(httpResp).
+		execute("GET", "/api/v1/teamwork-projects/:project_id/roster-candidates")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	resp = httpResp
+	rawResponse = ret.rawResponse
+	return resp, rawResponse, nil
+}
+
+func (s *TeamworkProjectServiceClient) GetProjectContext(context context.Context, req *teamwork_project.ProjectRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ContextResponse, rawResponse *protocol.Response, err error) {
+	httpResp := &teamwork_project.ContextResponse{}
+	ret, err := s.client.r().
+		setContext(context).
+		setQueryParams(map[string]interface{}{}).
+		setPathParams(map[string]string{
+			"project_id": req.GetProjectId(),
+		}).
+		addHeaders(map[string]string{}).
+		setFormParams(map[string]string{}).
+		setFormFileParams(map[string]string{}).
+		setBodyParam(req).
+		setRequestOption(reqOpt...).
+		setResult(httpResp).
+		execute("GET", "/internal/teamwork-projects/:project_id/context")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	resp = httpResp
+	rawResponse = ret.rawResponse
+	return resp, rawResponse, nil
 }
 
 func (s *TeamworkProjectServiceClient) CreateProject(context context.Context, req *teamwork_project.CreateRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ProjectResponse, rawResponse *protocol.Response, err error) {
@@ -166,6 +247,18 @@ var defaultClient, _ = NewTeamworkProjectServiceClient("")
 func ConfigDefaultClient(ops ...Option) (err error) {
 	defaultClient, err = NewTeamworkProjectServiceClient("", ops...)
 	return
+}
+
+func UpdateProject(context context.Context, req *teamwork_project.UpdateRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ProjectResponse, rawResponse *protocol.Response, err error) {
+	return defaultClient.UpdateProject(context, req, reqOpt...)
+}
+
+func ListRosterCandidates(context context.Context, req *teamwork_project.CandidatesRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.CandidatesResponse, rawResponse *protocol.Response, err error) {
+	return defaultClient.ListRosterCandidates(context, req, reqOpt...)
+}
+
+func GetProjectContext(context context.Context, req *teamwork_project.ProjectRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ContextResponse, rawResponse *protocol.Response, err error) {
+	return defaultClient.GetProjectContext(context, req, reqOpt...)
 }
 
 func CreateProject(context context.Context, req *teamwork_project.CreateRequest, reqOpt ...config.RequestOption) (resp *teamwork_project.ProjectResponse, rawResponse *protocol.Response, err error) {

@@ -40,6 +40,7 @@ import (
 	batchhandler "media_agent/media_agent_gateway/biz/handler/batch_run"
 	chathandler "media_agent/media_agent_gateway/biz/handler/chat"
 	cataloghandler "media_agent/media_agent_gateway/biz/handler/mcp_catalog"
+	teamworkprojecthandler "media_agent/media_agent_gateway/biz/handler/teamwork_project_runtime"
 	teamworkhandler "media_agent/media_agent_gateway/biz/handler/teamwork_runtime"
 	"media_agent/media_agent_gateway/biz/middleware"
 	instanceservice "media_agent/media_agent_gateway/biz/service/agent_instance"
@@ -54,6 +55,7 @@ import (
 	callflow "media_agent/media_agent_gateway/biz/workflow/agent_call"
 	taskdispatch "media_agent/media_agent_gateway/biz/workflow/agent_task_dispatch"
 	batchdispatch "media_agent/media_agent_gateway/biz/workflow/batch_run_dispatch"
+	teamworkprojectflow "media_agent/media_agent_gateway/biz/workflow/teamwork_project"
 	teamworkchange "media_agent/media_agent_gateway/biz/workflow/teamwork_runtime_change"
 )
 
@@ -221,7 +223,9 @@ func main() {
 	}
 
 	taskApplication := taskservice.New(taskStore, taskStore, txRunner, store, control, teamworkStore)
-	agentCalls := &callflow.Workflow{Invocations: invocationAuthority, Calls: callrepo.New(db), Sessions: sessionService, Registrations: store, Tasks: taskApplication, Authority: agentAuthority, Tx: txRunner}
+	teamworkProjects := &teamworkprojectflow.Workflow{Markers: taskStore, TaskFacts: taskStore, CallFacts: callrepo.New(db), Store: teamworkStore, Control: sharedclient.TeamworkControl{BaseURL: control.BaseURL, ServiceToken: internalToken}, Sessions: sessionService, Registrations: store, Tasks: taskApplication, Tx: txRunner, Cancellations: taskStore, TaskOutbox: taskStore}
+	teamworkprojecthandler.Configure(teamworkProjects)
+	agentCalls := &callflow.Workflow{ProjectCalls: teamworkProjects, Invocations: invocationAuthority, Calls: callrepo.New(db), Sessions: sessionService, Registrations: store, Tasks: taskApplication, Authority: agentAuthority, Tx: txRunner}
 	if cfg.GetAgentAfs().GetEnabled() && (!cfg.GetAgentRuntime().GetEnabled() || !cfg.GetAgentWorkload().GetEnabled()) {
 		log.Fatal("AFS requires verified native runtime and workload provisioning")
 	}
@@ -248,7 +252,7 @@ func main() {
 		}
 		identity := workflow.NewMCPIdentity(sessionService, credentialVerifier, agentAuthority, execution)
 		gateway := workflow.NewMCPGateway(identity, catalogApplication, access, sharedclient.MCPUpstream{}, credentialKeys, sharedclient.NewMetadataControlClient(os.Getenv("MEDIA_CONTROL_URL"), internalToken, cfg.GetAgentMetadata().GetGatewayCredential()))
-		gateway.WithAgentCalls(agentCalls)
+		gateway.WithAgentCalls(agentCalls).WithTeamworkProjects(teamworkProjects)
 		if cfg.GetAgentAfs().GetEnabled() {
 			gateway.WithAFS(sharedclient.AFSControl{BaseURL: os.Getenv("MEDIA_CONTROL_URL"), ServiceToken: internalToken, GatewayCredential: cfg.GetAgentAfs().GetGatewayCredential()})
 		}
@@ -282,7 +286,7 @@ func main() {
 	}
 
 	batchApplication := batchservice.New(batchStore, batchStore, txRunner, store)
-	taskDispatcher := taskdispatch.NewDispatcher(taskStore, taskStore, txRunner, sessionService, runtimes)
+	taskDispatcher := taskdispatch.NewDispatcher(taskStore, taskStore, txRunner, sessionService, runtimes).WithSubmissionAdmission(teamworkProjects)
 	if routing != nil {
 		taskDispatcher.WithRouting(routing)
 	}

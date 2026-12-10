@@ -173,6 +173,9 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 	if got := docker(t, "exec", agents[1], "cat", "/mnt/afs/requirements/spec.md"); got != "shared bytes" {
 		t.Fatal("restart lost shared bytes", got)
 	}
+	t.Run("project resources with actual native mounts", func(t *testing.T) {
+		proveLiveProjectResources(t, ctx, policy.EnvironmentID, provider, specs, agents, fuseAPIs)
+	})
 	readonly.State = "unmounted"
 	readonly.AliasEpoch = 2
 	readonly.Revision = 2

@@ -153,10 +153,10 @@ func (r *Repository) Observations(ctx context.Context, id string) ([]d.MountObse
 	return out, nil
 }
 func directoryRow(v *d.SharedDirectory) *model.AfsSharedDirectory {
-	return &model.AfsSharedDirectory{BindingID: v.BindingID, OwnerWorkspaceID: v.OwnerWorkspaceID, OrganizationID: v.OrganizationID, EnvironmentID: v.EnvironmentID, Name: v.Name, ProviderDirectoryID: v.ProviderDirectoryID, Permission: v.Permission, OperationID: v.OperationID, State: v.State, ErrorCode: v.ErrorCode, KeyVersion: v.KeyVersion, CredentialCiphertext: v.CredentialCiphertext, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &model.AfsSharedDirectory{ManagedProjectID: v.ManagedProjectID, BindingID: v.BindingID, OwnerWorkspaceID: v.OwnerWorkspaceID, OrganizationID: v.OrganizationID, EnvironmentID: v.EnvironmentID, Name: v.Name, ProviderDirectoryID: v.ProviderDirectoryID, Permission: v.Permission, OperationID: v.OperationID, State: v.State, ErrorCode: v.ErrorCode, KeyVersion: v.KeyVersion, CredentialCiphertext: v.CredentialCiphertext, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 func directoryDomain(v model.AfsSharedDirectory) *d.SharedDirectory {
-	return &d.SharedDirectory{BindingID: v.BindingID, OwnerWorkspaceID: v.OwnerWorkspaceID, OrganizationID: v.OrganizationID, EnvironmentID: v.EnvironmentID, Name: v.Name, ProviderDirectoryID: v.ProviderDirectoryID, Permission: v.Permission, OperationID: v.OperationID, State: v.State, ErrorCode: v.ErrorCode, KeyVersion: v.KeyVersion, CredentialCiphertext: v.CredentialCiphertext, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &d.SharedDirectory{ManagedProjectID: v.ManagedProjectID, BindingID: v.BindingID, OwnerWorkspaceID: v.OwnerWorkspaceID, OrganizationID: v.OrganizationID, EnvironmentID: v.EnvironmentID, Name: v.Name, ProviderDirectoryID: v.ProviderDirectoryID, Permission: v.Permission, OperationID: v.OperationID, State: v.State, ErrorCode: v.ErrorCode, KeyVersion: v.KeyVersion, CredentialCiphertext: v.CredentialCiphertext, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 func mountDomain(v model.AfsWorkspaceMount) *d.WorkspaceMount {
 	return &d.WorkspaceMount{AliasEpoch: v.AliasEpoch, ID: v.ID, BindingID: v.BindingID, WorkspaceID: v.WorkspaceID, Name: v.Name, GrantID: v.GrantID, Access: d.Access(v.Access), State: v.State, Revision: v.Revision, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}

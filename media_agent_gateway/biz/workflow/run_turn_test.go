@@ -293,3 +293,27 @@ func TestStartRejectsPausedAgentWithoutSubmittingAnotherTurn(t *testing.T) {
 		t.Fatalf("err=%v; input=%+v", err, runtime.submitInput)
 	}
 }
+
+// A prepared Project Run has a durable registration before any Task submits a
+// Turn. Reads must show an empty conversation without provisioning a Runtime.
+func TestStartingRegistrationHasEmptyReadModelWithoutRuntime(t *testing.T) {
+	flow, repo, _ := newWorkflowFixture(domain.StatusStarting)
+	flow.runtimes = client.Registry{}
+	ctx := context.Background()
+	if v, e := flow.Messages(ctx, repo.session.ID, repo.session.UserID); e != nil || len(v) != 0 {
+		t.Fatal(v, e)
+	}
+	if v, e := flow.AgentRequests(ctx, repo.session.ID, repo.session.UserID, ""); e != nil || len(v) != 0 {
+		t.Fatal(v, e)
+	}
+	if v, e := flow.EventsAfter(ctx, repo.session.ID, repo.session.UserID, 0); e != nil || len(v) != 0 {
+		t.Fatal(v, e)
+	}
+	if v, e := flow.State(ctx, repo.session.ID, repo.session.UserID); e != nil || v.Status != domain.StatusStarting || v.ChatStatus != domain.ChatStatusHuman {
+		t.Fatal(v, e)
+	}
+	repo.session.Status = domain.StatusActive
+	if _, e := flow.Messages(ctx, repo.session.ID, repo.session.UserID); e == nil {
+		t.Fatal("active Runtime outage hidden as empty history")
+	}
+}

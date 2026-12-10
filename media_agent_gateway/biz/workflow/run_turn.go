@@ -160,6 +160,13 @@ func (w *RunTurn) Interrupt(ctx context.Context, sessionID, userID, authToken st
 }
 
 func (w *RunTurn) Messages(ctx context.Context, sessionID, userID string) ([]client.Message, error) {
+	registration, e := w.sessions.Authorize(ctx, sessionID, userID)
+	if e != nil {
+		return nil, e
+	}
+	if registration.Status == domain.StatusStarting {
+		return []client.Message{}, nil
+	}
 	session, runtime, err := w.authorizedRuntime(ctx, sessionID, userID)
 	if err != nil {
 		return nil, err
@@ -168,6 +175,13 @@ func (w *RunTurn) Messages(ctx context.Context, sessionID, userID string) ([]cli
 }
 
 func (w *RunTurn) AgentRequests(ctx context.Context, sessionID, userID, turnID string) ([]client.AgentRequest, error) {
+	registration, e := w.sessions.Authorize(ctx, sessionID, userID)
+	if e != nil {
+		return nil, e
+	}
+	if registration.Status == domain.StatusStarting {
+		return []client.AgentRequest{}, nil
+	}
 	session, runtime, err := w.authorizedRuntime(ctx, sessionID, userID)
 	if err != nil {
 		return nil, err
@@ -184,6 +198,13 @@ func (w *RunTurn) ResolveAgentRequest(ctx context.Context, sessionID, userID, tu
 }
 
 func (w *RunTurn) EventsAfter(ctx context.Context, sessionID, userID string, afterSequence int64) ([]client.UniversalEvent, error) {
+	registration, e := w.sessions.Authorize(ctx, sessionID, userID)
+	if e != nil {
+		return nil, e
+	}
+	if registration.Status == domain.StatusStarting {
+		return []client.UniversalEvent{}, nil
+	}
 	session, runtime, err := w.authorizedRuntime(ctx, sessionID, userID)
 	if err != nil {
 		return nil, err
@@ -208,6 +229,13 @@ func (w *RunTurn) EventsAfter(ctx context.Context, sessionID, userID string, aft
 }
 
 func (w *RunTurn) State(ctx context.Context, sessionID, userID string) (*client.RuntimeSession, error) {
+	registration, e := w.sessions.Authorize(ctx, sessionID, userID)
+	if e != nil {
+		return nil, e
+	}
+	if registration.Status == domain.StatusStarting {
+		return &client.RuntimeSession{SessionID: registration.ID, ContextVersion: registration.ContextVersion, Status: domain.StatusStarting, ChatStatus: domain.ChatStatusHuman}, nil
+	}
 	session, runtime, err := w.authorizedRuntime(ctx, sessionID, userID)
 	if err != nil {
 		return nil, err

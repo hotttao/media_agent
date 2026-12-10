@@ -73,7 +73,7 @@ http:
       middlewares: [oathkeeper-forward-auth]
       service: workflow
     control:
-      rule: "PathPrefix(`/api/v1/workspaces`) || PathPrefix(`/api/v1/model-connections`) || PathPrefix(`/api/v1/prompts`) || PathPrefix(`/api/v1/skills`)"
+      rule: "PathPrefix(`/api/v1/workspaces`) || PathPrefix(`/api/v1/model-connections`) || PathPrefix(`/api/v1/prompts`) || PathPrefix(`/api/v1/skills`) || PathPrefix(`/api/v1/teamwork-projects`)"
       priority: 60
       middlewares: [oathkeeper-forward-auth]
       service: control
@@ -85,6 +85,11 @@ http:
     agent-chat-and-catalog:
       rule: "PathPrefix(`/api/chat`) || PathPrefix(`/api/v1/mcp-definitions`) || PathRegexp(`^/api/v1/sessions/[^/]+/resume$`)"
       priority: 70
+      middlewares: [oathkeeper-forward-auth]
+      service: agent-api
+    teamwork-runtime:
+      rule: "PathPrefix(`/api/v1/teamwork-runs`) || PathPrefix(`/api/v1/agent-tasks`) || PathRegexp(`^/api/v1/teamwork-projects/[^/]+/(runs|sessions)(/.*)?$`)"
+      priority: 75
       middlewares: [oathkeeper-forward-auth]
       service: agent-api
     media-mcp:

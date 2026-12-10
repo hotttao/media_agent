@@ -26,11 +26,23 @@ func Register(r *server.Hertz) {
 			{
 				_teamwork_projects := _v1.Group("/teamwork-projects", _teamwork_projectsMw()...)
 				_teamwork_projects.GET("/:project_id", append(_getprojectMw(), teamwork_project.GetProject)...)
+				_teamwork_projects.PUT("/:project_id", append(_updateprojectMw(), teamwork_project.UpdateProject)...)
 				{
 					_project_id := _teamwork_projects.Group("/:project_id", _project_idMw()...)
 					_project_id.POST("/delete", append(_deleteprojectMw(), teamwork_project.DeleteProject)...)
 					_project_id.POST("/members", append(_putprojectmemberMw(), teamwork_project.PutProjectMember)...)
+					_project_id.GET("/roster-candidates", append(_listrostercandidatesMw(), teamwork_project.ListRosterCandidates)...)
 				}
+			}
+		}
+	}
+	{
+		_internal := root.Group("/internal", _internalMw()...)
+		{
+			_teamwork_projects0 := _internal.Group("/teamwork-projects", _teamwork_projects0Mw()...)
+			{
+				_project_id0 := _teamwork_projects0.Group("/:project_id", _project_id0Mw()...)
+				_project_id0.GET("/context", append(_getprojectcontextMw(), teamwork_project.GetProjectContext)...)
 			}
 		}
 	}

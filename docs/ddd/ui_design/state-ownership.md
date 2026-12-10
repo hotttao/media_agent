@@ -35,3 +35,5 @@ Settings 当前分区由页面URL表示；企业选择和资源编辑/秘密草�
 个人 API Token 的名称、scope、有效期和撤销状态归 Auth；Settings 的 API Token 分区只持有查询结果和表单草稿。一次性 Secret 仅在签发成功后的组件内存中展示，关闭或离开分区即丢弃，不写 URL、localStorage、日志或剪贴板（除非用户明确点击复制）。
 
 平台与应用共享的会话运行模型见 [ADR 0008](decisions/0008-shared-session-runtime.md)。同一 Session 只有一个运行 store；历史、请求与服务端状态是查询投影，实时增量/游标/错误仅在内存。草稿由宿主按 Session 隔离；确认提交后才清理对应草稿。身份或 Workspace 切换销毁旧 store，不复用旧游标和消息。
+
+Teamwork Project/Roster/资源状态归 Control，Run/SessionLink/委派结果归 Gateway。平台 `/teamwork?project=&run=` 仅选择身份，表单/分页/消息草稿/事件游标保存在按 principal 与 Run 隔离的内存。项目输入先受理为 Task，收到真实 Turn 后共享会话 Runtime 继续投影；未知网络结果保留同一输入键，组件卸载终止客户端轮询但不冒充取消服务端工作。

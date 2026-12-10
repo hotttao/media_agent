@@ -8,12 +8,15 @@ import (
 	"strings"
 	"time"
 
-	"media_agent/media_agent_gateway/biz/dal"
 	sessiondomain "media_agent/media_agent_gateway/biz/domain/agent_session"
 	taskdomain "media_agent/media_agent_gateway/biz/domain/agent_task"
 	sessionservice "media_agent/media_agent_gateway/biz/service/agent_session"
 	"media_agent/media_agent_gateway/biz/shared/client"
 )
+
+type TxRunner interface {
+	RunInTx(context.Context, func(context.Context) error) error
+}
 
 type SessionService interface {
 	Authorize(context.Context, string, string) (*sessiondomain.Session, error)
@@ -21,17 +24,21 @@ type SessionService interface {
 	TransitionStatus(context.Context, *sessiondomain.Session, string) error
 }
 
+type SubmissionAdmission interface {
+	BeginSubmission(context.Context, *taskdomain.Task) error
+}
 type Dispatcher struct {
-	tasks    taskdomain.DispatchRepository
-	outbox   taskdomain.OutboxRepository
-	tx       dal.TxRunner
-	sessions SessionService
-	runtimes client.Registry
-	routing  client.RuntimeRouter
-	now      func() time.Time
+	admission SubmissionAdmission
+	tasks     taskdomain.DispatchRepository
+	outbox    taskdomain.OutboxRepository
+	tx        TxRunner
+	sessions  SessionService
+	runtimes  client.Registry
+	routing   client.RuntimeRouter
+	now       func() time.Time
 }
 
-func NewDispatcher(tasks taskdomain.DispatchRepository, outbox taskdomain.OutboxRepository, tx dal.TxRunner, sessions SessionService, runtimes client.Registry) *Dispatcher {
+func NewDispatcher(tasks taskdomain.DispatchRepository, outbox taskdomain.OutboxRepository, tx TxRunner, sessions SessionService, runtimes client.Registry) *Dispatcher {
 	return &Dispatcher{tasks: tasks, outbox: outbox, tx: tx, sessions: sessions, runtimes: runtimes, now: func() time.Time { return time.Now().UTC() }}
 }
 
@@ -84,6 +91,12 @@ func (d *Dispatcher) dispatch(ctx context.Context, taskID string) error {
 	}
 	runtime, runtimeErr := d.runtime(ctx, session, true)
 	if runtimeErr != nil {
+		if d.routing != nil {
+			if e := d.tasks.MarkRetryWait(ctx, task.ID, "runtime_pending", "Runtime ownership or provisioning is temporarily unavailable", d.now()); e != nil {
+				return errors.Join(runtimeErr, e)
+			}
+			return runtimeErr
+		}
 		return d.finish(ctx, task, taskdomain.StatusFailed, "", "runtime_unavailable", "Agent runtime is not registered")
 	}
 	registered, err := runtime.RegisterRuntimeSession(ctx, client.RegisterRuntimeSessionInput{
@@ -123,7 +136,16 @@ func (d *Dispatcher) dispatch(ctx context.Context, taskID string) error {
 		apiKey = ""
 		token = ""
 	}
-	if marker, ok := d.tasks.(taskdomain.SubmissionMarkerRepository); ok {
+	if d.admission != nil {
+		if e := d.admission.BeginSubmission(ctx, task); e != nil {
+			latest, getErr := d.tasks.Get(ctx, task.ID)
+			if getErr == nil && taskdomain.IsTerminal(latest.Status) {
+				return nil
+			}
+			_ = d.tasks.MarkRetryWait(ctx, task.ID, "task_admission_pending", "Task admission is temporarily unavailable", d.now())
+			return e
+		}
+	} else if marker, ok := d.tasks.(taskdomain.SubmissionMarkerRepository); ok {
 		if e := marker.MarkSubmissionStarted(ctx, task.ID); e != nil {
 			return e
 		}
@@ -321,4 +343,9 @@ func (d *Dispatcher) owner(ctx context.Context, s *sessiondomain.Session) (clien
 		return d.routing.Owner(ctx, s)
 	}
 	return d.runtime(ctx, s, false)
+}
+
+func (d *Dispatcher) WithSubmissionAdmission(admission SubmissionAdmission) *Dispatcher {
+	d.admission = admission
+	return d
 }

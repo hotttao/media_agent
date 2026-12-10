@@ -25,7 +25,7 @@ func (w *MCPGateway) agentCall(ctx context.Context, scope MCPContext, name strin
 	if w.agentCalls == nil || scope.Kind != "managed_agent" {
 		return nil, ErrMCPForbidden
 	}
-	caller := calls.Caller{UserID: scope.UserID, OrganizationID: scope.OrganizationID, WorkspaceID: scope.WorkspaceID, SessionID: scope.SessionID, TurnID: scope.TurnID}
+	caller := calls.Caller{UserID: scope.UserID, OrganizationID: scope.OrganizationID, WorkspaceID: scope.WorkspaceID, SessionID: scope.SessionID, TurnID: scope.TurnID, TaskID: scope.TaskID}
 	var value *d.Call
 	var e error
 	foreground := false

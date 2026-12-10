@@ -16,6 +16,7 @@ import (
 var ErrMCPAccess = errors.New("fixed MCP binding access unavailable")
 
 type MCPScope struct {
+	TaskID                                                                                 string
 	InitiatorUserID, RootCallerWorkspaceID                                                 string
 	TurnID                                                                                 string
 	Kind, ActorID, CredentialID                                                            string

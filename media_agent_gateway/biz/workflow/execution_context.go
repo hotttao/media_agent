@@ -19,6 +19,7 @@ type ExecutionContextCommand struct {
 	ExecutionEpoch                                                          int64
 }
 type ExecutionCredentials struct {
+	TaskID                                 string
 	ModelProtocol, ModelName, ModelBaseURL string
 	APIKey, SessionToken                   string
 	CodexAuthJSON, ModelConnectionID       string
@@ -66,7 +67,7 @@ func (w *ExecutionContext) Get(ctx context.Context, token, credential string, cm
 	if err != nil {
 		return ExecutionCredentials{}, err
 	}
-	if turn.Status != "running" || turn.ExecutionEpoch != cmd.ExecutionEpoch {
+	if turn.SessionID != s.ID || turn.TurnID != cmd.TurnID || turn.Status != "running" || turn.ExecutionEpoch != cmd.ExecutionEpoch {
 		return ExecutionCredentials{}, ErrMetadataForbidden
 	}
 	fixed, err := w.sessions.RuntimeContext(ctx, s, "")
@@ -86,7 +87,7 @@ func (w *ExecutionContext) Get(ctx context.Context, token, credential string, cm
 	if err != nil || sessionToken == "" {
 		return ExecutionCredentials{}, ErrMetadataUnavailable
 	}
-	return ExecutionCredentials{APIKey: fixed.APIKey, SessionToken: sessionToken, ExecutionEpoch: cmd.ExecutionEpoch, ContextVersion: s.ContextVersion, CodexAuthJSON: fixed.CodexAuthJSON, ModelConnectionID: fixed.ModelConnectionID, ModelConnectionVersion: fixed.ModelConnectionVersion, ModelProtocol: fixed.ModelProtocol, ModelName: fixed.ModelName, ModelBaseURL: fixed.ModelBaseURL}, nil
+	return ExecutionCredentials{TaskID: turn.IdempotencyKey, APIKey: fixed.APIKey, SessionToken: sessionToken, ExecutionEpoch: cmd.ExecutionEpoch, ContextVersion: s.ContextVersion, CodexAuthJSON: fixed.CodexAuthJSON, ModelConnectionID: fixed.ModelConnectionID, ModelConnectionVersion: fixed.ModelConnectionVersion, ModelProtocol: fixed.ModelProtocol, ModelName: fixed.ModelName, ModelBaseURL: fixed.ModelBaseURL}, nil
 }
 func (w *ExecutionContext) Resume(ctx context.Context, id, user, operation string, epoch int64) (*client.RuntimeSession, error) {
 	s, err := w.sessions.Authorize(ctx, id, user)

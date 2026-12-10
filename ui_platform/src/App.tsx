@@ -15,6 +15,7 @@ import { LoginPage } from "@/pages/auth/login";
 import { RegisterPage } from "@/pages/auth/register";
 import { ChatPage } from "@/pages/chat";
 import { OAuthAuthorizePage } from "@/pages/oauth/authorize";
+import { TeamworkPage } from "@/pages/teamwork";
 import { UsersListPage } from "@/pages/users/list";
 
 export default function App() {
@@ -75,6 +76,14 @@ export default function App() {
         element={
           <ProtectedRoute>
             <ChatPage settingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/teamwork"
+        element={
+          <ProtectedRoute>
+            <TeamworkPage />
           </ProtectedRoute>
         }
       />

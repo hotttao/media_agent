@@ -2908,6 +2908,35 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+        put:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_UpdateProject
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/UpdateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProjectResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/teamwork-projects/{project_id}/delete:
         post:
             tags:
@@ -2962,6 +2991,39 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/ProjectResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-projects/{project_id}/roster-candidates:
+        get:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_ListRosterCandidates
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: after
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/CandidatesResponse'
                 default:
                     description: Default error response
                     content:
@@ -4178,6 +4240,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /internal/teamwork-projects/{project_id}/context:
+        get:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_GetProjectContext
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ContextResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /internal/v1/agent-identities/{agent_configuration_id}:
         get:
             tags:
@@ -4602,6 +4688,15 @@ components:
                     type: string
                 updated_at:
                     type: string
+        CandidatesResponse:
+            type: object
+            properties:
+                candidates:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RosterCandidate'
+                next_cursor:
+                    type: string
         ClaimDueScheduleRequest:
             type: object
             properties:
@@ -4672,6 +4767,28 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/Connection'
+        ContextMember:
+            type: object
+            properties:
+                id:
+                    type: string
+                workspace_id:
+                    type: string
+                owner_user_id:
+                    type: string
+                name:
+                    type: string
+                state:
+                    type: string
+        ContextResponse:
+            type: object
+            properties:
+                project:
+                    $ref: '#/components/schemas/ProjectResponse'
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ContextMember'
         CreateAgentTemplateRequest:
             type: object
             properties:
@@ -4789,6 +4906,10 @@ components:
                     type: string
                 description:
                     type: string
+                request_key:
+                    type: string
+                shared_directory:
+                    type: boolean
         CreateScheduleRequest:
             type: object
             properties:
@@ -5389,6 +5510,10 @@ components:
                     type: string
                 state:
                     type: string
+                mount_consent:
+                    type: boolean
+                mount_id:
+                    type: string
         MemberRequest:
             type: object
             properties:
@@ -5402,6 +5527,8 @@ components:
                     type: boolean
                 remove:
                     type: boolean
+                mount_consent:
+                    type: string
         MemberResponse:
             type: object
             properties:
@@ -5688,6 +5815,16 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/Member'
+                shared_enabled:
+                    type: boolean
+                shared_binding_id:
+                    type: string
+                resource_state:
+                    type: string
+                resource_version:
+                    type: string
+                resource_error_code:
+                    type: string
         ProjectsResponse:
             type: object
             properties:
@@ -5933,6 +6070,21 @@ components:
                     type: string
                 expected_version:
                     type: string
+        RosterCandidate:
+            type: object
+            properties:
+                workspace_id:
+                    type: string
+                name:
+                    type: string
+                owner_user_id:
+                    type: string
+                state:
+                    type: string
+                own:
+                    type: boolean
+                can_invoke:
+                    type: boolean
         RunNowRequest:
             type: object
             properties:
@@ -6389,6 +6541,17 @@ components:
                 endpoint:
                     type: string
                 capabilities_json:
+                    type: string
+                expected_version:
+                    type: string
+        UpdateRequest:
+            type: object
+            properties:
+                project_id:
+                    type: string
+                name:
+                    type: string
+                description:
                     type: string
                 expected_version:
                     type: string

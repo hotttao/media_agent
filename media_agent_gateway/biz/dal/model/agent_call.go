@@ -3,6 +3,8 @@ package model
 import "time"
 
 type AgentCall struct {
+	ProjectRunID, ProjectMemberID                                                             string
+	ProjectRosterVersion                                                                      int64
 	InitiatorUserID, RootCallerWorkspaceID, ExecutionUserID, InvocationGrantID                string
 	InvocationGrantRevision                                                                   int64
 	CancelRequested                                                                           bool

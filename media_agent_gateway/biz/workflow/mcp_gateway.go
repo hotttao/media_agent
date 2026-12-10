@@ -18,6 +18,7 @@ import (
 	catalog "media_agent/media_agent_gateway/biz/service/mcp_catalog"
 	"media_agent/media_agent_gateway/biz/shared/client"
 	calls "media_agent/media_agent_gateway/biz/workflow/agent_call"
+	projects "media_agent/media_agent_gateway/biz/workflow/teamwork_project"
 	"slices"
 	"sort"
 	"strconv"
@@ -49,6 +50,7 @@ type MCPGateway struct {
 	business          *MCPBusiness
 	applicationCaller *ApplicationCaller
 	agentCalls        *calls.Workflow
+	teamworkProjects  *projects.Workflow
 	afs               AFSSharing
 }
 
@@ -652,7 +654,7 @@ func (w *MCPGateway) platformList(method string) []map[string]any {
 	empty := []map[string]any{}
 	switch method {
 	case "tools/list":
-		return append(append(w.agentCallTools(), w.afsTools()...), []map[string]any{{"name": "platform__session_context", "description": "Read this Session's verified workspace and fixed configuration identity. Does not return credentials.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}, {"name": "platform__read_skill", "description": "Read the SKILL.md of a Skill selected for this Session's fixed configuration.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"skill_id": map[string]any{"type": "string"}}, "required": []string{"skill_id"}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}}...)
+		return append(append(append(w.agentCallTools(), w.teamworkTools()...), w.afsTools()...), []map[string]any{{"name": "platform__session_context", "description": "Read this Session's verified workspace and fixed configuration identity. Does not return credentials.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}, {"name": "platform__read_skill", "description": "Read the SKILL.md of a Skill selected for this Session's fixed configuration.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"skill_id": map[string]any{"type": "string"}}, "required": []string{"skill_id"}, "additionalProperties": false}, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false}}}...)
 	case "prompts/list":
 		return []map[string]any{{"name": "platform__platform_instructions", "description": "Platform prompt body for this Session's fixed template version."}}
 	case "resources/list":
@@ -675,6 +677,8 @@ func (w *MCPGateway) platformCall(ctx context.Context, scope MCPContext, method 
 	contextBody, _ := json.Marshal(map[string]any{"session_id": scope.SessionID, "workspace_id": scope.WorkspaceID, "agent_config_id": scope.AgentConfigID, "agent_type": scope.AgentType, "context_version": scope.ContextVersion})
 	name, _ := params["name"].(string)
 	switch {
+	case method == "tools/call" && name == "platform__teamwork_context":
+		return w.teamworkContext(ctx, scope, params)
 	case method == "tools/call" && (name == "platform__share_folder" || name == "platform__grant_access" || name == "platform__unshare_from_all"):
 		args, ok := params["arguments"].(map[string]any)
 		if !ok {

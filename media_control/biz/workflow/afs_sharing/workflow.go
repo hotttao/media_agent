@@ -49,7 +49,7 @@ type Workflow struct {
 	KeyVersion string
 	Tx         TxRunner
 }
-type ShareCommand struct{ Owner, WorkspaceID, Name, RequestKey string }
+type ShareCommand struct{ Owner, WorkspaceID, Name, RequestKey, ProjectID string }
 
 func (w *Workflow) workspace(ctx context.Context, owner, id string) (*ws.ConfiguredWorkspace, *env.Placement, error) {
 	v, e := w.Workspaces.GetOwned(ctx, id, owner)
@@ -83,8 +83,21 @@ func (w *Workflow) Share(ctx context.Context, c ShareCommand) (*d.SharedDirector
 	if e != nil {
 		return nil, e
 	}
+	if c.ProjectID != "" {
+		if e := w.Tx.RunInTx(ctx, func(tx context.Context) error {
+			fence, ok := w.Projects.(interface {
+				LockProjectShare(context.Context, string, string, string) error
+			})
+			if !ok {
+				return d.ErrForbidden
+			}
+			return fence.LockProjectShare(tx, c.ProjectID, c.WorkspaceID, c.Owner)
+		}); e != nil {
+			return nil, e
+		}
+	}
 	if found, e := w.Store.FindDirectory(ctx, c.WorkspaceID, name); e == nil {
-		if found.OrganizationID != owner.OrganizationID || found.EnvironmentID != placement.EnvironmentID || found.State == "revoked" || found.State == "revoking" {
+		if found.ManagedProjectID != c.ProjectID || found.OrganizationID != owner.OrganizationID || found.EnvironmentID != placement.EnvironmentID || found.State == "revoked" || found.State == "revoking" {
 			return nil, d.ErrConflict
 		}
 		return found, nil
@@ -99,12 +112,23 @@ func (w *Workflow) Share(ctx context.Context, c ShareCommand) (*d.SharedDirector
 	}
 	now := time.Now().UTC()
 	id := uuid.NewString()
-	v := &d.SharedDirectory{BindingID: id, OwnerWorkspaceID: c.WorkspaceID, OrganizationID: owner.OrganizationID, EnvironmentID: placement.EnvironmentID, Name: name, Permission: string(d.ReadWrite), OperationID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(c.WorkspaceID+":"+c.RequestKey+":"+generation)).String(), State: "pending", Version: 1, CreatedAt: now, UpdatedAt: now}
+	v := &d.SharedDirectory{ManagedProjectID: c.ProjectID, BindingID: id, OwnerWorkspaceID: c.WorkspaceID, OrganizationID: owner.OrganizationID, EnvironmentID: placement.EnvironmentID, Name: name, Permission: string(d.ReadWrite), OperationID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(c.WorkspaceID+":"+c.RequestKey+":"+generation)).String(), State: "pending", Version: 1, CreatedAt: now, UpdatedAt: now}
 	grant := &d.DirectoryGrant{ID: uuid.NewString(), BindingID: id, SubjectType: "workspace", SubjectID: c.WorkspaceID, Access: d.ReadWrite, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
 	mount := &d.WorkspaceMount{ID: uuid.NewString(), BindingID: id, WorkspaceID: c.WorkspaceID, Name: name, GrantID: grant.ID, Access: d.ReadWrite, State: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
 		if e := w.lockActiveWorkspaces(tx, c.WorkspaceID); e != nil {
 			return e
+		}
+		if c.ProjectID != "" {
+			fence, ok := w.Projects.(interface {
+				LockProjectShare(context.Context, string, string, string) error
+			})
+			if !ok {
+				return d.ErrForbidden
+			}
+			if e := fence.LockProjectShare(tx, c.ProjectID, c.WorkspaceID, c.Owner); e != nil {
+				return e
+			}
 		}
 		if e := w.Bindings.Create(tx, &d.Binding{ID: id, WorkspaceID: c.WorkspaceID, ExternalRef: "afs-managed:" + v.OperationID, DesiredState: "active", ObservedState: "unknown", Version: 1, CreatedAt: now, UpdatedAt: now}); e != nil {
 			return e
@@ -323,8 +347,8 @@ func (w *Workflow) Revoke(ctx context.Context, owner, id string, expected int64)
 }
 
 type MountCommand struct {
-	Owner, BindingID, WorkspaceID, Name, Access string
-	ExpectedRevision                            int64
+	Owner, BindingID, WorkspaceID, Name, Access, ProjectID string
+	ExpectedRevision                                       int64
 }
 
 func (w *Workflow) Mount(ctx context.Context, c MountCommand) (*d.WorkspaceMount, error) {
@@ -435,6 +459,17 @@ func (w *Workflow) Mount(ctx context.Context, c MountCommand) (*d.WorkspaceMount
 		}
 		if current.Version != directory.Version || current.State == "revoking" || current.State == "revoked" {
 			return d.ErrConflict
+		}
+		if c.ProjectID != "" {
+			fence, ok := w.Projects.(interface {
+				LockProjectMount(context.Context, string, string, string) error
+			})
+			if !ok {
+				return d.ErrForbidden
+			}
+			if e := fence.LockProjectMount(tx, c.ProjectID, c.BindingID, c.WorkspaceID); e != nil {
+				return e
+			}
 		}
 		return w.putMount(tx, v, c.ExpectedRevision)
 	})

@@ -61,6 +61,8 @@ func (r Request) Hash() string {
 }
 
 type Call struct {
+	ProjectRunID, ProjectMemberID                                                             string
+	ProjectRosterVersion                                                                      int64
 	InitiatorUserID, RootCallerWorkspaceID, ExecutionUserID, InvocationGrantID                string
 	InvocationGrantRevision                                                                   int64
 	CancelRequested                                                                           bool

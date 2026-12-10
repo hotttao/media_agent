@@ -30,12 +30,21 @@ type TaskService interface {
 type TargetAuthority interface {
 	ResolveAgentIdentity(context.Context, string) (client.AgentIdentity, error)
 }
-type Caller struct{ UserID, OrganizationID, WorkspaceID, SessionID, TurnID string }
+type Caller struct{ UserID, OrganizationID, WorkspaceID, SessionID, TurnID, TaskID string }
 type InvocationAuthority interface {
 	ResolveInvocation(context.Context, string, string, string) (client.InvocationDecision, error)
 	WorkspaceActive(context.Context, string) (bool, error)
 }
+type CallProjectScope struct {
+	RunID, ProjectID, OrganizationID, CoordinatorWorkspaceID, OwnerUserID, TargetOwnerUserID, MemberID, TargetWorkspaceID string
+	RosterVersion                                                                                                         int64
+}
+type ProjectCalls interface {
+	PrepareCall(context.Context, Caller, string) (*CallProjectScope, error)
+	LinkCall(context.Context, *CallProjectScope, *d.Call) error
+}
 type Workflow struct {
+	ProjectCalls                 ProjectCalls
 	Invocations                  InvocationAuthority
 	MaxDepth, MaxCallsPerSession int
 	Calls                        d.Repository
@@ -92,6 +101,13 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 		return matching(v, c, r)
 	} else if !errors.Is(e, d.ErrNotFound) {
 		return nil, e
+	}
+	var projectScope *CallProjectScope
+	if w.ProjectCalls != nil {
+		projectScope, e = w.ProjectCalls.PrepareCall(ctx, c, r.TargetWorkspaceID)
+		if e != nil {
+			return nil, e
+		}
 	}
 	if r.ChildSessionID == c.SessionID || r.TargetWorkspaceID == c.WorkspaceID {
 		return nil, d.ErrInvalid
@@ -153,6 +169,11 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 	}
 	now := time.Now().UTC()
 	call := &d.Call{InitiatorUserID: initiator, RootCallerWorkspaceID: root, ExecutionUserID: executionUser, InvocationGrantID: decision.GrantID, InvocationGrantRevision: decision.GrantRevision, ID: uuid.NewString(), OwnerUserID: c.UserID, OrganizationID: c.OrganizationID, CallerWorkspaceID: c.WorkspaceID, ParentSessionID: c.SessionID, TargetWorkspaceID: r.TargetWorkspaceID, ChildSessionID: prepared.ID, RequestKey: r.RequestKey, RequestHash: r.Hash(), DeliveryPolicy: r.DeliveryPolicy, Phase: d.Reserved, Version: 1, ResultJSON: "{}", CreatedAt: now, UpdatedAt: now}
+	if projectScope != nil {
+		call.ProjectRunID = projectScope.RunID
+		call.ProjectMemberID = projectScope.MemberID
+		call.ProjectRosterVersion = projectScope.RosterVersion
+	}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
 		if w.Invocations != nil {
 			if e := w.checkWorkspaceFences(tx, []string{c.WorkspaceID, r.TargetWorkspaceID, root}); e != nil {
@@ -264,7 +285,13 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 				return e
 			}
 		}
-		return w.Calls.AddExecution(tx, &d.Execution{CallID: call.ID, TaskID: child.ID, Role: "initial", CauseKey: call.ID, Sequence: 1, CreatedAt: now})
+		if e = w.Calls.AddExecution(tx, &d.Execution{CallID: call.ID, TaskID: child.ID, Role: "initial", CauseKey: call.ID, Sequence: 1, CreatedAt: now}); e != nil {
+			return e
+		}
+		if projectScope != nil {
+			return w.ProjectCalls.LinkCall(tx, projectScope, call)
+		}
+		return nil
 	})
 	if errors.Is(e, d.ErrConflict) {
 		if found, findErr := w.Calls.FindByKey(ctx, c.SessionID, r.RequestKey); findErr == nil {

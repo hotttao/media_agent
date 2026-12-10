@@ -23,10 +23,14 @@ type Workflow struct {
 	Teams      ws.TeamAccess
 	Tx         TxRunner
 }
-type CreateCommand struct{ Actor, CoordinatorWorkspaceID, Name, Description string }
+type CreateCommand struct {
+	Actor, CoordinatorWorkspaceID, Name, Description, RequestKey string
+	SharedDirectory                                              bool
+}
 type MemberCommand struct {
 	Actor, ProjectID, WorkspaceID string
 	ExpectedVersion               int64
+	MountConsent                  string
 	Confirm, Remove               bool
 }
 
@@ -66,6 +70,12 @@ func (w *Workflow) validProject(ctx context.Context, p *d.Project) (bool, error)
 	return w.team(ctx, p.OwnerUserID, p.TeamID, p.OrganizationID, "view")
 }
 func (w *Workflow) Create(ctx context.Context, c CreateCommand) (*d.Project, error) {
+	c.Name = strings.TrimSpace(c.Name)
+	c.RequestKey = strings.TrimSpace(c.RequestKey)
+	if len(c.RequestKey) > 200 || c.SharedDirectory && c.RequestKey == "" {
+		return nil, d.ErrProjectInvalid
+	}
+
 	v, ok, e := w.receiver(ctx, c.Actor, c.CoordinatorWorkspaceID)
 	if e != nil {
 		return nil, e
@@ -73,18 +83,37 @@ func (w *Workflow) Create(ctx context.Context, c CreateCommand) (*d.Project, err
 	if !ok {
 		return nil, d.ErrProjectDenied
 	}
+	requestHash := creationHash(c)
+	if c.RequestKey != "" {
+		if previous, e := w.Store.FindProjectByKey(ctx, c.Actor, c.RequestKey); e == nil {
+			return sameCreation(previous, requestHash)
+		} else if !errors.Is(e, d.ErrNotFound) {
+			return nil, e
+		}
+	}
 	now := time.Now().UTC()
-	p := &d.Project{ID: uuid.NewString(), OrganizationID: v.OrganizationID, TeamID: v.TeamID, OwnerUserID: c.Actor, CoordinatorWorkspaceID: v.Workspace.ID, Name: strings.TrimSpace(c.Name), Description: c.Description, State: "active", Version: 1, CreatedAt: now, UpdatedAt: now}
+	p := &d.Project{SharedEnabled: c.SharedDirectory, ResourceState: "none", ResourceVersion: 1, RequestKey: c.RequestKey, RequestHash: requestHash, ID: uuid.NewString(), OrganizationID: v.OrganizationID, TeamID: v.TeamID, OwnerUserID: c.Actor, CoordinatorWorkspaceID: v.Workspace.ID, Name: strings.TrimSpace(c.Name), Description: c.Description, State: "active", Version: 1, CreatedAt: now, UpdatedAt: now}
+	if c.SharedDirectory {
+		p.ResourceState = "pending"
+	}
 	if e = p.Validate(); e != nil {
 		return nil, e
 	}
-	member := &d.ProjectMember{ID: uuid.NewString(), ProjectID: p.ID, WorkspaceID: v.Workspace.ID, State: "active", CreatedAt: now, UpdatedAt: now}
+	member := &d.ProjectMember{MountConsent: c.SharedDirectory, ID: uuid.NewString(), ProjectID: p.ID, WorkspaceID: v.Workspace.ID, State: "active", CreatedAt: now, UpdatedAt: now}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
 		if e := w.lockWorkspace(tx, v, false); e != nil {
 			return e
 		}
-		return w.Store.CreateProject(tx, p, member)
+		if e := w.Store.CreateProject(tx, p, member); e != nil {
+			return e
+		}
+		return w.enqueue(tx, p)
 	})
+	if errors.Is(e, d.ErrConflict) && c.RequestKey != "" {
+		if previous, findErr := w.Store.FindProjectByKey(ctx, c.Actor, c.RequestKey); findErr == nil {
+			return sameCreation(previous, requestHash)
+		}
+	}
 	return p, e
 }
 func (w *Workflow) Get(ctx context.Context, actor, id string) (*d.Project, []d.ProjectMember, error) {
@@ -160,7 +189,16 @@ func (w *Workflow) SetMember(ctx context.Context, c MemberCommand) (*d.Project, 
 	if e != nil {
 		return nil, nil, e
 	}
-	if c.Confirm && !receiver || !c.Confirm && !c.Remove && !manager || c.Remove && !manager && !receiver {
+	if c.Confirm && c.Remove || c.MountConsent != "" && c.MountConsent != "allow" && c.MountConsent != "revoke" || c.Remove && c.MountConsent != "" {
+		return nil, nil, d.ErrProjectInvalid
+	}
+	if c.MountConsent != "" && !p.SharedEnabled {
+		return nil, nil, d.ErrProjectInvalid
+	}
+	if c.MountConsent != "" && !receiver {
+		return nil, nil, d.ErrProjectDenied
+	}
+	if c.Confirm && !receiver || !c.Confirm && !c.Remove && c.MountConsent == "" && !manager || c.Remove && !manager && !receiver {
 		return nil, nil, d.ErrProjectDenied
 	}
 	if c.WorkspaceID == p.CoordinatorWorkspaceID {
@@ -182,7 +220,7 @@ func (w *Workflow) SetMember(ctx context.Context, c MemberCommand) (*d.Project, 
 		if e != nil {
 			return e
 		}
-		member := &d.ProjectMember{ID: uuid.NewString(), ProjectID: p.ID, WorkspaceID: c.WorkspaceID, State: "pending_consent", CreatedAt: now, UpdatedAt: now}
+		member := &d.ProjectMember{MountConsent: false, ID: uuid.NewString(), ProjectID: p.ID, WorkspaceID: c.WorkspaceID, State: "pending_consent", CreatedAt: now, UpdatedAt: now}
 		found := false
 		for _, old := range members {
 			if old.WorkspaceID == c.WorkspaceID {
@@ -197,20 +235,29 @@ func (w *Workflow) SetMember(ctx context.Context, c MemberCommand) (*d.Project, 
 		}
 		switch {
 		case c.Remove:
+			member.MountConsent = false
 			if !found {
 				return d.ErrNotFound
 			}
 			member.State = "removed"
 		case c.Confirm:
 			member.State = "active"
+		case c.MountConsent != "":
+			if !found || member.State != "active" {
+				return d.ErrConflict
+			}
 		default:
 			if found && member.State == "active" {
 				return d.ErrConflict
 			}
 			member.State = "pending_consent"
+			member.MountConsent = false
 			if receiver {
 				member.State = "active"
 			}
+		}
+		if c.MountConsent != "" {
+			member.MountConsent = c.MountConsent == "allow"
 		}
 		if e = member.Validate(); e != nil {
 			return e
@@ -219,7 +266,7 @@ func (w *Workflow) SetMember(ctx context.Context, c MemberCommand) (*d.Project, 
 			return e
 		}
 		current.UpdatedAt = now
-		if e = w.Store.SaveProject(tx, current, c.ExpectedVersion); e != nil {
+		if e = w.saveProject(tx, current, c.ExpectedVersion); e != nil {
 			return e
 		}
 		*p = *current
@@ -245,7 +292,7 @@ func (w *Workflow) Delete(ctx context.Context, actor, id string, expected int64)
 	if !ok {
 		return nil, d.ErrProjectDenied
 	}
-	if p.State == "deleted" {
+	if p.State == "deleted" || p.State == "deleting" {
 		return p, nil
 	}
 	if expected < 1 {
@@ -260,8 +307,11 @@ func (w *Workflow) Delete(ctx context.Context, actor, id string, expected int64)
 			return d.ErrConflict
 		}
 		current.State = "deleted"
+		if current.SharedEnabled {
+			current.State = "deleting"
+		}
 		current.UpdatedAt = time.Now().UTC()
-		if e = w.Store.SaveProject(tx, current, expected); e != nil {
+		if e = w.saveProject(tx, current, expected); e != nil {
 			return e
 		}
 		members, e := w.Store.ProjectMembers(tx, id)
@@ -270,6 +320,7 @@ func (w *Workflow) Delete(ctx context.Context, actor, id string, expected int64)
 		}
 		for _, m := range members {
 			m.State = "removed"
+			m.MountConsent = false
 			m.UpdatedAt = current.UpdatedAt
 			if e = w.Store.SaveProjectMember(tx, &m); e != nil {
 				return e

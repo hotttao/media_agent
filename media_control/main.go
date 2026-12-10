@@ -9,6 +9,7 @@ import (
 	governancehandler "media_agent/media_control/biz/handler/workspace_governance"
 	modelconnectionservice "media_agent/media_control/biz/service/model_connection"
 	projectflow "media_agent/media_control/biz/workflow/teamwork_project"
+	projectresources "media_agent/media_control/biz/workflow/teamwork_resources"
 	governanceflow "media_agent/media_control/biz/workflow/workspace_governance"
 	"os"
 	"path/filepath"
@@ -188,6 +189,7 @@ func main() {
 	projects := &projectflow.Workflow{Store: teamworkStore, Workspaces: repo.New(db), Teams: teamAccess, Tx: dal.NewTxRunner(db)}
 	projecthandler.Configure(projects)
 	afsLifecycle := initAFS(eventCtx, cfg, db, teamAccess, projects, internalToken)
+	go (&projectresources.Workflow{Projects: projects, Sharing: afsLifecycle, Store: teamworkStore, Directories: afsrepo.New(db), Workspaces: repo.New(db)}).Run(eventCtx)
 	governance := &governanceflow.Workflow{Workloads: runtimeApplication, Store: repo.New(db), Teams: teamAccess, Access: workspaceApplication, Tx: dal.NewTxRunner(db), Calls: sharedclient.WorkspaceCalls{BaseURL: envOr("MEDIA_AGENT_GATEWAY_URL", "http://127.0.0.1:8006"), ServiceToken: internalToken}}
 	if afsLifecycle != nil {
 		governance.AFS = afsLifecycle
@@ -201,6 +203,11 @@ func main() {
 		log.Fatalf("init Teamwork event publisher: %v", err)
 	}
 	go teamworkchange.NewRelay(teamworkStore, teamworkPublisher).Run(eventCtx, time.Second)
+	projectPublisher, err := sharedclient.NewTeamworkProjectEventPublisher(envOr("MEDIA_AGENT_GATEWAY_URL", "http://127.0.0.1:8006"), internalToken)
+	if err != nil {
+		log.Fatal("init Teamwork Project event publisher failed")
+	}
+	go (&projectflow.Relay{Outbox: teamworkStore, Publisher: projectPublisher}).Run(eventCtx)
 	workspacemetadatahandler.Configure(workspacemetadataservice.New(metadaterepo.New(db), dal.NewTxRunner(db), repo.New(db)))
 	sharehandler.Configure(shareservice.New(sharerepo.New(db), dal.NewTxRunner(db), repo.New(db)))
 	exporthandler.Configure(exportservice.New(exportrepo.New(db), dal.NewTxRunner(db), repo.New(db)))

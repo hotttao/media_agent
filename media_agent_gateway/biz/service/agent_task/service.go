@@ -41,7 +41,7 @@ func New(repo domain.Repository, outbox domain.OutboxRepository, tx TxRunner, se
 	return &Service{repo: repo, outbox: outbox, tx: tx, sessions: sessions, workspaces: workspaces, topologies: topologies}
 }
 func (s *Service) Create(ctx context.Context, c CreateCommand) (*domain.Task, error) {
-	if !c.Internal && (c.TaskID != "" || strings.TrimSpace(c.Source) == "agent_call" || strings.TrimSpace(c.Source) == "agent_call_result") {
+	if !c.Internal && (c.TaskID != "" || strings.TrimSpace(c.Source) == "agent_call" || strings.TrimSpace(c.Source) == "agent_call_result" || strings.TrimSpace(c.Source) == "teamwork_chat") {
 		return nil, domain.ErrForbidden
 	}
 	if strings.TrimSpace(c.Owner) == "" {

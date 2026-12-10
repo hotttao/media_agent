@@ -130,3 +130,22 @@ func (r *Repository) LockGovernedWorkspace(ctx context.Context, id string) (*d.C
 	}
 	return r.GetGoverned(ctx, id)
 }
+
+func (r *Repository) ListInOrganization(ctx context.Context, organization, after string, limit int) ([]d.ConfiguredWorkspace, error) {
+	if limit < 1 || limit > 200 {
+		limit = 100
+	}
+	var rows []model.Workspace
+	if e := dal.FromContext(ctx, r.db).Where("organization_id=? AND id>? AND desired_state<>'deleted'", organization, after).Order("id").Limit(limit).Find(&rows).Error; e != nil {
+		return nil, e
+	}
+	out := make([]d.ConfiguredWorkspace, 0, len(rows))
+	for _, row := range rows {
+		v, e := r.GetGoverned(ctx, row.ID)
+		if e != nil {
+			return nil, e
+		}
+		out = append(out, *v)
+	}
+	return out, nil
+}

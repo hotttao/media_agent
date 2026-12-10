@@ -279,7 +279,7 @@ func (r *Reconciler) reconcileCall(ctx context.Context, id string) error {
 			}
 			for _, m := range messages {
 				if m.SessionID != s.ID || m.TurnID != last.TurnID || m.Sequence <= after {
-					return d.ErrConflict
+					return fmt.Errorf("runtime result query violated invocation identity or sequence")
 				}
 				after = m.Sequence
 				if m.Role != "assistant" {

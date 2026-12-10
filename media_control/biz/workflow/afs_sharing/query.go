@@ -133,6 +133,21 @@ func (w *Workflow) Plan(ctx context.Context, owner, mountID string, revision int
 		return MountPlan{}, d.ErrConflict
 	}
 	plan := MountPlan{AliasEpoch: m.AliasEpoch, MountID: m.ID, BindingID: m.BindingID, WorkspaceID: m.WorkspaceID, AgentConfigID: target.AgentConfiguration.ID, EnvironmentID: dir.EnvironmentID, Name: m.Name, DirectoryID: dir.ProviderDirectoryID, State: "unmounted", Revision: m.Revision, Access: m.Access}
+	if dir.ManagedProjectID != "" {
+		consents, ok := w.Projects.(interface {
+			ProjectMountConsent(context.Context, string, string) (bool, error)
+		})
+		if !ok {
+			return plan, nil
+		}
+		allowed, e := consents.ProjectMountConsent(ctx, dir.ManagedProjectID, m.WorkspaceID)
+		if e != nil {
+			return MountPlan{}, e
+		}
+		if !allowed {
+			return plan, nil
+		}
+	}
 	if m.State != "active" || dir.State == "revoking" || dir.State == "revoked" || target.DesiredState != "running" && target.DesiredState != "stopped" {
 		return plan, nil
 	}

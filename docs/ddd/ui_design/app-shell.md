@@ -19,3 +19,5 @@ Shell Context 是 App 与宿主的唯一导航边界。App 可以读取当前层
 Menubar 必须展示当前业务 User，并提供 Sign out。Sign out 由 Shell 发起 Kratos browser logout flow；业务 App 不清 Cookie、不持有 logout token。
 
 Agent 产品的资源库和个人模型连接统一由 Settings 导航访问，不再作为 Menubar 并列入口。无 Workspace 时统一 Settings 页面提供企业/个人管理；有 Workspace 时打开既有 Settings Slot 并保留活动 Session。
+
+Teamwork 从 Workspace 切换菜单进入独立受保护页面 `/teamwork`，不占当前 Workspace Slot。返回工作空间沿既有 Router；Project 和 Run 选择通过 query 表达，不跨 principal 复用会话 store。

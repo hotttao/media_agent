@@ -298,3 +298,35 @@ func TestPausedSubmissionIsRecoverableWithTheSameKey(t *testing.T) {
 		t.Fatal("recovery changed execution identity", tasks.task)
 	}
 }
+
+type pendingRuntimeRouter struct {
+	client.RuntimeRouter
+	runtime client.Runtime
+	pending bool
+}
+
+func (r *pendingRuntimeRouter) Resolve(context.Context, *sessiondomain.Session) (client.Runtime, error) {
+	if r.pending {
+		return nil, errors.New("runtime provisioning pending")
+	}
+	return r.runtime, nil
+}
+func TestDynamicRuntimeProvisioningRetriesWithoutLosingTask(t *testing.T) {
+	dispatcher, tasks, outbox, runtime := fixture(taskdomain.StatusQueued)
+	router := &pendingRuntimeRouter{runtime: runtime, pending: true}
+	dispatcher.WithRouting(router)
+	ctx := context.Background()
+	if e := dispatcher.Process(ctx, "agent_task.dispatch", "task-1"); e == nil {
+		t.Fatal("pending route incorrectly accepted")
+	}
+	if tasks.task.Status != taskdomain.StatusRetryWait || tasks.task.TurnID != "" || runtime.submitCount != 0 || len(outbox.events) != 0 {
+		t.Fatal(tasks.task, runtime.submitCount, outbox.events)
+	}
+	router.pending = false
+	if e := dispatcher.Process(ctx, "agent_task.dispatch", "task-1"); e != nil {
+		t.Fatal(e)
+	}
+	if tasks.task.Status != taskdomain.StatusWaitingTurn || runtime.submitCount != 1 || runtime.submit.IdempotencyKey != "task-1" {
+		t.Fatal(tasks.task, runtime.submitCount)
+	}
+}

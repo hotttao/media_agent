@@ -741,6 +741,30 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/internal/teamwork-project-events:
+        post:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_ApplyProjectChanged
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ProjectEventRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProjectEventResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/internal/teamwork-topology-events:
         post:
             tags:
@@ -922,6 +946,247 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/SessionResumeResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-projects/{project_id}/runs:
+        get:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_ListRuns
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: after
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RunsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_CreateRun
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateRunRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RunResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-projects/{project_id}/sessions:
+        get:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_ListProjectSessions
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: after
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/SessionsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_RegisterProjectSession
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateRunRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RunResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-runs/{run_id}:
+        get:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_GetRun
+            parameters:
+                - name: run_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RunDetailResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-runs/{run_id}/chat:
+        post:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_SendProjectChat
+            parameters:
+                - name: run_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/ChatRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ChatResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-runs/{run_id}/close:
+        post:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_CloseRun
+            parameters:
+                - name: run_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CloseRunRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/RunResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-runs/{run_id}/timeline:
+        get:
+            tags:
+                - TeamworkProjectRuntimeService
+            operationId: TeamworkProjectRuntimeService_GetRunTimeline
+            parameters:
+                - name: run_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+                - name: after
+                  in: query
+                  schema:
+                    type: string
+                - name: limit
+                  in: query
+                  schema:
+                    type: integer
+                    format: int32
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/TimelineResponse'
                 default:
                     description: Default error response
                     content:
@@ -1805,6 +2070,33 @@ components:
             properties:
                 task_id:
                     type: string
+        ChatRequest:
+            type: object
+            properties:
+                run_id:
+                    type: string
+                request_key:
+                    type: string
+                message:
+                    type: string
+        ChatResponse:
+            type: object
+            properties:
+                task_id:
+                    type: string
+                session_id:
+                    type: string
+                status:
+                    type: string
+                turn_id:
+                    type: string
+        CloseRunRequest:
+            type: object
+            properties:
+                run_id:
+                    type: string
+                expected_version:
+                    type: string
         CreateAgentAPITokenRequest:
             type: object
             properties:
@@ -1843,6 +2135,17 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/CreateBatchRunItem'
+        CreateRunRequest:
+            type: object
+            properties:
+                project_id:
+                    type: string
+                request_key:
+                    type: string
+                session_id:
+                    type: string
+                title:
+                    type: string
         CreateSessionRequest:
             type: object
             properties:
@@ -2158,6 +2461,29 @@ components:
                     type: string
                 content:
                     type: string
+        ProjectEventRequest:
+            type: object
+            properties:
+                event_id:
+                    type: string
+                project_id:
+                    type: string
+                organization_id:
+                    type: string
+                coordinator_workspace_id:
+                    type: string
+                project_version:
+                    type: string
+                state:
+                    type: string
+        ProjectEventResponse:
+            type: object
+            properties:
+                applied:
+                    type: boolean
+                cancelled_task_count:
+                    type: integer
+                    format: int32
         ProtocolRequest:
             type: object
             properties: {}
@@ -2219,6 +2545,34 @@ components:
                     type: string
                 spec_json:
                     type: string
+        RunDetailResponse:
+            type: object
+            properties:
+                run:
+                    $ref: '#/components/schemas/RunResponse'
+                sessions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SessionLink'
+        RunResponse:
+            type: object
+            properties:
+                id:
+                    type: string
+                project_id:
+                    type: string
+                coordinator_workspace_id:
+                    type: string
+                coordinator_session_id:
+                    type: string
+                roster_version:
+                    type: string
+                state:
+                    type: string
+                version:
+                    type: string
+                created_at:
+                    type: string
         RunTurnRequest:
             type: object
             properties:
@@ -2235,6 +2589,15 @@ components:
                     type: string
                 status:
                     type: string
+        RunsResponse:
+            type: object
+            properties:
+                runs:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/RunResponse'
+                next_cursor:
+                    type: string
         RuntimeInstance:
             type: object
             properties:
@@ -2247,6 +2610,25 @@ components:
                 incarnation_id:
                     type: string
                 admission:
+                    type: string
+        SessionLink:
+            type: object
+            properties:
+                run_id:
+                    type: string
+                member_id:
+                    type: string
+                workspace_id:
+                    type: string
+                session_id:
+                    type: string
+                role:
+                    type: string
+                call_id:
+                    type: string
+                parent_session_id:
+                    type: string
+                created_at:
                     type: string
         SessionResponse:
             type: object
@@ -2292,6 +2674,15 @@ components:
                 status:
                     type: string
                 execution_epoch:
+                    type: string
+        SessionsResponse:
+            type: object
+            properties:
+                sessions:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/SessionLink'
+                next_cursor:
                     type: string
         Status:
             type: object
@@ -2357,6 +2748,38 @@ components:
                     type: string
                 topology_version:
                     type: string
+        TimelineCall:
+            type: object
+            properties:
+                call_id:
+                    type: string
+                member_id:
+                    type: string
+                workspace_id:
+                    type: string
+                session_id:
+                    type: string
+                status:
+                    type: string
+                result_revision:
+                    type: string
+                result_json:
+                    type: string
+                error_code:
+                    type: string
+                created_at:
+                    type: string
+                updated_at:
+                    type: string
+        TimelineResponse:
+            type: object
+            properties:
+                calls:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/TimelineCall'
+                next_cursor:
+                    type: string
         WorkloadRequest:
             type: object
             properties:
@@ -2415,5 +2838,6 @@ tags:
     - name: ChatService
     - name: HealthService
     - name: McpCatalogService
+    - name: TeamworkProjectRuntimeService
     - name: TeamworkRuntimeService
     - name: WorkspaceLifecycleService

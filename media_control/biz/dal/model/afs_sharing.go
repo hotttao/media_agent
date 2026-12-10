@@ -3,6 +3,7 @@ package model
 import "time"
 
 type AfsSharedDirectory struct {
+	ManagedProjectID                                                           string
 	BindingID                                                                  string `gorm:"primaryKey"`
 	OwnerWorkspaceID, OrganizationID, EnvironmentID, Name                      string
 	ProviderDirectoryID, Permission, OperationID, State, ErrorCode, KeyVersion string

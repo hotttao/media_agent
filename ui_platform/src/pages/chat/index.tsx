@@ -491,6 +491,14 @@ function Menubar({
                   {t("users.heading")}
                 </button>
               )}
+              <Link
+                to="/teamwork"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm hover:bg-slate-100"
+              >
+                <Users size={15} />
+                {t("teamwork.title")}
+              </Link>
               <div className="my-1 border-t" />
               <div className="flex items-center gap-2 px-3">
                 <Search size={14} className="text-slate-400" />

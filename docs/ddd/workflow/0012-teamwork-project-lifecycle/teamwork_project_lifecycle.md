@@ -102,3 +102,9 @@ TX1/TX5 只提交 Control 本地事实和交付意图；TX2 保存提供方观�
 ## 结果事件
 
 TeamworkProjectChanged 供 Gateway 准入；Run/Call 查询供时间线。不能从 agent-sys 文本推导项目成功或媒体 Job 状态。
+
+## 实施契约补充
+
+现有 Project Grant 项目兼容保留；显式请求专属共享的项目持久化共享意图和独立资源状态，不把 metadata active 等同于 FUSE ready。共享创建使用 Project 身份作为本地受理 fence：AFS 共享意图提交事务核实当前 Project 仍 active，项目删除先关闭该受理许可，再查询/撤销同一稳定 alias 的共享，避免删除扫描结束后旧创建才提交。外部物理创建仍在事务外，由已有 AFS unknown 恢复处理。
+
+成员加入确认与共享挂载同意分别记录；对 foreign owner 只有实际接收 owner 能同意自动挂接。Project Context 从内部 acting-user 获取，Gateway 以自己的 SessionLink 确认 Run，不从浏览器或提示词接收可信 project_id。项目 Outbox 独立于 Topology，在本地变更事务落库；Gateway Inbox 和当前内部查询共同阻止新工作使用旧名单。

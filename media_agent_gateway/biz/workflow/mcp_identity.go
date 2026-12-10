@@ -91,20 +91,23 @@ func (w *MCPIdentity) Authorize(ctx context.Context, c MCPCredentials) (MCPConte
 	if facts.ConfigurationID != cfg || facts.OwnerUserID != s.UserID || facts.WorkspaceID != s.WorkspaceID || facts.OrganizationID != p.OrganizationID || facts.ActorID != p.ActorID || !facts.OwnerAuthorized || facts.State != "running" {
 		return MCPContext{}, ErrMCPForbidden
 	}
+	taskID := ""
 	if s.EnvironmentID != "" {
 		if w.execution == nil || c.ReplicaID == "" || c.IncarnationID == "" || c.TurnID == "" || c.ExecutionEpoch < 1 {
 			return MCPContext{}, ErrMCPForbidden
 		}
-		if _, e = w.execution.Get(ctx, c.AgentToken, c.InstanceCredential, ExecutionContextCommand{WorkspaceID: s.WorkspaceID, AgentConfigID: cfg, ReplicaID: c.ReplicaID, IncarnationID: c.IncarnationID, SessionID: s.ID, TurnID: c.TurnID, ExecutionEpoch: c.ExecutionEpoch}); e != nil {
+		execution, e := w.execution.Get(ctx, c.AgentToken, c.InstanceCredential, ExecutionContextCommand{WorkspaceID: s.WorkspaceID, AgentConfigID: cfg, ReplicaID: c.ReplicaID, IncarnationID: c.IncarnationID, SessionID: s.ID, TurnID: c.TurnID, ExecutionEpoch: c.ExecutionEpoch})
+		if e != nil {
 			if errors.Is(e, ErrMetadataForbidden) || errors.Is(e, client.ErrAgentCredentialRejected) {
 				return MCPContext{}, ErrMCPForbidden
 			}
 			return MCPContext{}, ErrMCPUnavailable
 		}
+		taskID = execution.TaskID
 	}
 	target := s.MetadataTargetContextVersion
 	if target == "" {
 		target = fixed.MetadataTargetContextVersion
 	}
-	return MCPContext{InitiatorUserID: s.InitiatorUserID, RootCallerWorkspaceID: s.RootCallerWorkspaceID, Kind: "managed_agent", ActorID: p.ActorID, CredentialID: p.CredentialID, OrganizationID: facts.OrganizationID, TeamID: facts.TeamID, SessionID: s.ID, UserID: s.UserID, WorkspaceID: s.WorkspaceID, AgentConfigID: cfg, AgentType: s.AgentType, MetadataTargetContextVersion: target, ContextVersion: s.ContextVersion}, nil
+	return MCPContext{TaskID: taskID, InitiatorUserID: s.InitiatorUserID, RootCallerWorkspaceID: s.RootCallerWorkspaceID, Kind: "managed_agent", ActorID: p.ActorID, CredentialID: p.CredentialID, OrganizationID: facts.OrganizationID, TeamID: facts.TeamID, SessionID: s.ID, UserID: s.UserID, WorkspaceID: s.WorkspaceID, AgentConfigID: cfg, AgentType: s.AgentType, MetadataTargetContextVersion: target, ContextVersion: s.ContextVersion}, nil
 }

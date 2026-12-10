@@ -55,3 +55,32 @@ func _putprojectmemberMw() []app.HandlerFunc {
 	// your code...
 	return nil
 }
+
+func _updateprojectMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _listrostercandidatesMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _internalMw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _teamwork_projects0Mw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _project_id0Mw() []app.HandlerFunc {
+	// your code...
+	return nil
+}
+
+func _getprojectcontextMw() []app.HandlerFunc {
+	return []app.HandlerFunc{middleware.RequireInternal()}
+}

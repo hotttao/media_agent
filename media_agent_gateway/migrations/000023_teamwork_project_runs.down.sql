@@ -1,0 +1,5 @@
+DROP TABLE media_agent_gateway.teamwork_project_inputs;
+DROP TABLE media_agent_gateway.teamwork_project_session_links;
+DROP TABLE media_agent_gateway.teamwork_project_runs;
+DROP TABLE media_agent_gateway.teamwork_project_inbox;
+DROP TABLE media_agent_gateway.teamwork_project_admissions;
