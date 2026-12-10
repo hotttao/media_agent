@@ -65,11 +65,11 @@ func TestPostgresSharingVersionAndObservationFences(t *testing.T) {
 	if e = r.PutGrant(ctx, g, 0); e != nil {
 		t.Fatal(e)
 	}
-	m := &d.WorkspaceMount{ID: mountID, BindingID: id, WorkspaceID: ws, Name: "requirements", GrantID: grantID, Access: d.ReadOnly, State: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
+	m := &d.WorkspaceMount{AliasEpoch: 1, ID: mountID, BindingID: id, WorkspaceID: ws, Name: "requirements", GrantID: grantID, Access: d.ReadOnly, State: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
 	if e = r.PutMount(ctx, m, 0); e != nil {
 		t.Fatal(e)
 	}
-	o := &d.MountObservation{MountID: mountID, InstanceID: "replica", IncarnationID: "current", DesiredRevision: 1, Sequence: 2, State: "mounted", ObservedAt: now}
+	o := &d.MountObservation{AliasEpoch: 1, MountID: mountID, InstanceID: "replica", IncarnationID: "current", DesiredRevision: 1, Sequence: 2, State: "mounted", ObservedAt: now}
 	if e = r.SaveObservation(ctx, o); e != nil {
 		t.Fatal(e)
 	}

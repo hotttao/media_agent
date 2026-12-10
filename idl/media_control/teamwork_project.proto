@@ -1,0 +1,20 @@
+syntax="proto3";
+package media_control.teamwork_project;
+import "api.proto";
+import "google/api/annotations.proto";
+option go_package="media_control/teamwork_project";
+service TeamworkProjectService {
+ rpc CreateProject(CreateRequest)returns(ProjectResponse){option(api.post)="/api/v1/teamwork-projects";option(google.api.http)={post:"/api/v1/teamwork-projects" body:"*"};}
+ rpc ListProjects(ListRequest)returns(ProjectsResponse){option(api.get)="/api/v1/teamwork-projects";option(google.api.http)={get:"/api/v1/teamwork-projects"};}
+ rpc GetProject(ProjectRequest)returns(ProjectResponse){option(api.get)="/api/v1/teamwork-projects/:project_id";option(google.api.http)={get:"/api/v1/teamwork-projects/{project_id}"};}
+ rpc PutProjectMember(MemberRequest)returns(ProjectResponse){option(api.post)="/api/v1/teamwork-projects/:project_id/members";option(google.api.http)={post:"/api/v1/teamwork-projects/{project_id}/members" body:"*"};}
+ rpc DeleteProject(DeleteRequest)returns(ProjectResponse){option(api.post)="/api/v1/teamwork-projects/:project_id/delete";option(google.api.http)={post:"/api/v1/teamwork-projects/{project_id}/delete" body:"*"};}
+}
+message CreateRequest{string coordinator_workspace_id=1[(api.body)="coordinator_workspace_id"];string name=2[(api.body)="name"];string description=3[(api.body)="description"];}
+message ProjectRequest{string project_id=1[(api.path)="project_id"];}
+message ListRequest{string workspace_id=1[(api.query)="workspace_id"];}
+message MemberRequest{string project_id=1[(api.path)="project_id"];string workspace_id=2[(api.body)="workspace_id"];int64 expected_version=3[(api.body)="expected_version"];bool confirm=4[(api.body)="confirm"];bool remove=5[(api.body)="remove"];}
+message DeleteRequest{string project_id=1[(api.path)="project_id"];int64 expected_version=2[(api.body)="expected_version"];}
+message Member{string id=1;string workspace_id=2;string state=3;}
+message ProjectResponse{string id=1;string organization_id=2;string owner_user_id=3;string coordinator_workspace_id=4;string name=5;string description=6;string state=7;int64 version=8;repeated Member members=9;}
+message ProjectsResponse{repeated ProjectResponse projects=1;}

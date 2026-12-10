@@ -1,9 +1,14 @@
-# The external provider is pinned; the Go wrapper only repairs stale kernel mounts.
+# The pinned provider is supervised by the managed epoch-fencing FUSE adapter.
 ARG AFS_PROVIDER_IMAGE=ghcr.io/neutree-ai/afs@sha256:da2c601754469cc3070f52eec5d3bc5e2c0f6abca0ab6690631e1674b2e6844b
 FROM golang:1.26.3 AS builder
 WORKDIR /source
-COPY media_runtime_controller/cmd/afs-sidecar/ ./
-RUN CGO_ENABLED=0 go build -trimpath -o /afs-sidecar main.go
+COPY hertz_gen/ ./hertz_gen/
+COPY hertz_infra/go.mod hertz_infra/go.sum ./hertz_infra/
+COPY media_runtime_controller/go.mod media_runtime_controller/go.sum ./media_runtime_controller/
+COPY media_runtime_controller/cmd/afs-sidecar/ ./media_runtime_controller/cmd/afs-sidecar/
+COPY media_runtime_controller/afsmanaged/ ./media_runtime_controller/afsmanaged/
+WORKDIR /source/media_runtime_controller
+RUN GOWORK=off CGO_ENABLED=0 go build -mod=readonly -trimpath -o /afs-sidecar ./cmd/afs-sidecar
 FROM ${AFS_PROVIDER_IMAGE}
 COPY --from=builder /afs-sidecar /usr/local/bin/afs-sidecar
 ENTRYPOINT ["afs-sidecar"]

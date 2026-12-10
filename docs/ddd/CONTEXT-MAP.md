@@ -69,3 +69,7 @@ Runtime Controller 是 Agent 资源创建的环境实现：Gateway 使用 Kubern
 应用编排见全局 Workflow [调用](workflow/0011-agent-call-execution/agent_call_execution.md)、[协作](workflow/0012-teamwork-project-lifecycle/teamwork_project_lifecycle.md)、[审批](workflow/0013-approved-change-application/approved_change_application.md)、[反思](workflow/0014-memory-reflection/memory_reflection.md)、[挂载](workflow/0015-shared-mount-reconciliation/shared_mount_reconciliation.md)。Workflow 不拥有领域表，也不改变媒体工作流与 Conductor 的职责。
 
 Workspace Invocation Grant 与 Workspace Retirement 归 Control 的 Workspace；Invocation Initiator 与 Execution Principal 归 Gateway 的调用/会话语言，跨服务协作见 [退出与授权工作流](workflow/0016-workspace-access-lifecycle/workspace_access_lifecycle.md)。
+
+### Project 共享、别名释放与前台消费（2026-12-10）
+
+Control/teamwork 拥有 Project 与需接收 owner 确认的 roster；Control/afs_binding 拥有 DirectoryGrant、WorkspaceMount 与单调 AliasSlot。Runtime Controller 的 managed FUSE 是原生提供方协议适配，不新增业务 Domain。Gateway/agent_call 拥有 ForegroundClaim/Delivery；media_agents/runtime_session 的持久工具事件提供消费证据。跨边界通过窄查询端口与生成协议协调，见 [Workflow 0017](workflow/0017-project-share-and-result-consumption/project_share_and_result_consumption.md)。Project roster 不授予 invoke 或接收 Workspace 管理权。

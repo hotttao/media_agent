@@ -137,3 +137,20 @@ func SessionContextReference(s *sessionDomain.Session) string {
 	}
 	return fmt.Sprintf("workspace:%s/agent:%s/context:%d", s.WorkspaceID, s.AgentID, s.ContextVersion)
 }
+
+// ToolReceiptReader reads the Runtime's durable tool-result evidence. A 404 or
+// timeout is not a negative receipt and cannot enable automatic fallback.
+type ToolReceiptReader interface {
+	ToolResultReceipt(context.Context, string, string, string) (*ToolResultReceipt, error)
+}
+type ToolResultReceipt struct {
+	ProtocolVersion int    `json:"protocol_version"`
+	Status          string `json:"status"`
+	ReceiptID       string `json:"receipt_id"`
+	CallID          string `json:"call_id"`
+	ResultRevision  int64  `json:"result_revision"`
+	ParentSessionID string `json:"parent_session_id"`
+	ParentTurnID    string `json:"parent_turn_id"`
+	EventID         string `json:"event_id"`
+	Sequence        int64  `json:"sequence"`
+}

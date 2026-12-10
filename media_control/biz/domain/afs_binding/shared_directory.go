@@ -75,19 +75,21 @@ func ValidateGrantSubject(kind, id string) error {
 }
 
 type WorkspaceMount struct {
+	AliasEpoch                                       int64
 	ID, BindingID, WorkspaceID, Name, GrantID, State string
 	Access                                           Access
 	Revision                                         int64
 	CreatedAt, UpdatedAt                             time.Time
 }
 type MountObservation struct {
+	AliasEpoch                                           int64
 	MountID, InstanceID, IncarnationID, State, ErrorCode string
 	DesiredRevision, Sequence                            int64
 	ObservedAt                                           time.Time
 }
 
 func (o MountObservation) Validate(m WorkspaceMount, instance, incarnation string) error {
-	if o.MountID != m.ID || o.DesiredRevision != m.Revision || o.InstanceID != instance || o.IncarnationID != incarnation || instance == "" || incarnation == "" || o.Sequence < 1 {
+	if m.AliasEpoch < 1 || o.AliasEpoch < 1 || o.MountID != m.ID || o.AliasEpoch != m.AliasEpoch || o.DesiredRevision != m.Revision || o.InstanceID != instance || o.IncarnationID != incarnation || instance == "" || incarnation == "" || o.Sequence < 1 {
 		return ErrConflict
 	}
 	switch o.State {
@@ -95,7 +97,7 @@ func (o MountObservation) Validate(m WorkspaceMount, instance, incarnation strin
 	default:
 		return ErrInvalid
 	}
-	if m.State == "revoked" && o.State == "mounted" {
+	if m.State != "active" && o.State == "mounted" {
 		return ErrConflict
 	}
 	return nil
@@ -104,6 +106,10 @@ func (o MountObservation) Validate(m WorkspaceMount, instance, incarnation strin
 // SharingRepository persists business facts and scoped runtime observations.
 // Its methods join the caller transaction; no provider calls occur in DAL.
 type SharingRepository interface {
+	ClaimAlias(context.Context, *WorkspaceMount) (int64, error)
+	BumpAlias(context.Context, *WorkspaceMount) (int64, error)
+	FreeAlias(context.Context, *WorkspaceMount) error
+	LastDirectory(context.Context, string, string) (*SharedDirectory, error)
 	LockDirectory(context.Context, string) error
 	CandidateDirectories(context.Context, string, []GrantSubject) ([]SharedDirectory, error)
 	ReconcileDirectories(context.Context, string, int) ([]SharedDirectory, error)

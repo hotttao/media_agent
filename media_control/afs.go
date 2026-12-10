@@ -21,7 +21,7 @@ import (
 	"os"
 )
 
-func initAFS(ctx context.Context, cfg *pb.Config, db *gorm.DB, teams flow.TeamAccess, internal string) *flow.Workflow {
+func initAFS(ctx context.Context, cfg *pb.Config, db *gorm.DB, teams flow.TeamAccess, projects flow.ProjectAccess, internal string) *flow.Workflow {
 	c := cfg.GetAgentAfs()
 	if !c.GetEnabled() {
 		return nil
@@ -42,7 +42,7 @@ func initAFS(ctx context.Context, cfg *pb.Config, db *gorm.DB, teams flow.TeamAc
 	store := afsrepo.New(db)
 	workspaces := wsrepo.New(db)
 	runtime := client.AFSRuntime{BaseURL: envOr("MEDIA_AGENT_GATEWAY_URL", "http://127.0.0.1:8006"), ServiceToken: internal}
-	w := &flow.Workflow{Runtime: runtime, Store: store, Bindings: store, Workspaces: workspaces, Placements: envrepo.New(db), Teams: teams, Providers: map[string]flow.Provider{c.GetEnvironmentId(): client.AFSController{Connection: conn, Filesystem: c.GetFilesystem(), BasePath: c.GetBasePath()}}, Secrets: secret.New(key), KeyVersion: c.GetKeyVersion(), Tx: dal.NewTxRunner(db)}
+	w := &flow.Workflow{Projects: projects, Runtime: runtime, Store: store, Bindings: store, Workspaces: workspaces, Placements: envrepo.New(db), Teams: teams, Providers: map[string]flow.Provider{c.GetEnvironmentId(): client.AFSController{Connection: conn, Filesystem: c.GetFilesystem(), BasePath: c.GetBasePath()}}, Secrets: secret.New(key), KeyVersion: c.GetKeyVersion(), Tx: dal.NewTxRunner(db)}
 	middleware.ConfigureAFSGateway(c.GetGatewayCredential())
 	handler.Configure(w)
 	go (&flow.Reconciler{Workflow: w, Runtime: runtime, Lookup: workspaces}).Run(ctx)

@@ -88,6 +88,10 @@ func (r *Reconciler) reconcileDirectory(ctx context.Context, id string) error {
 	}
 	allUnmounted := true
 	for _, m := range mounts {
+		if m.State == "released" {
+			continue
+		}
+		mountComplete := true
 		target, e := r.Lookup.Get(ctx, m.WorkspaceID)
 		if e != nil && m.State == "revoked" {
 			target, e = r.cleanupWorkspace(ctx, m.WorkspaceID)
@@ -100,6 +104,7 @@ func (r *Reconciler) reconcileDirectory(ctx context.Context, id string) error {
 			return e
 		}
 		if !complete {
+			mountComplete = false
 			allUnmounted = false
 		}
 		plan, e := r.Plan(ctx, target.OwnerUserID, m.ID, m.Revision)
@@ -115,25 +120,29 @@ func (r *Reconciler) reconcileDirectory(ctx context.Context, id string) error {
 				if e := r.Store.LockDirectory(tx, id); e != nil {
 					return e
 				}
-				return r.Store.PutMount(tx, &m, m.Revision)
+				return r.putMount(tx, &m, m.Revision)
 			})
 			if e != nil {
 				return e
 			}
 			plan.Revision = m.Revision
+			plan.AliasEpoch = m.AliasEpoch
 		}
 		for _, instance := range instances {
 			if instance.IncarnationID == "" {
+				mountComplete = false
 				allUnmounted = false
 				continue
 			}
 			// Verify every current incarnation, including old draining instances.
 			observed, e := r.Runtime.Apply(ctx, target.OwnerUserID, m.ID, m.Revision, instance)
 			if e != nil {
+				mountComplete = false
 				allUnmounted = false
-				observed = d.MountObservation{MountID: m.ID, DesiredRevision: m.Revision, InstanceID: instance.ReplicaID, IncarnationID: instance.IncarnationID, State: "error", ErrorCode: "runtime_not_converged"}
+				observed = d.MountObservation{AliasEpoch: m.AliasEpoch, MountID: m.ID, DesiredRevision: m.Revision, InstanceID: instance.ReplicaID, IncarnationID: instance.IncarnationID, State: "error", ErrorCode: "runtime_not_converged"}
 			}
 			if observed.State != "unmounted" {
+				mountComplete = false
 				allUnmounted = false
 			}
 			e = r.Tx.RunInTx(ctx, func(tx context.Context) error {
@@ -161,10 +170,23 @@ func (r *Reconciler) reconcileDirectory(ctx context.Context, id string) error {
 				return r.Store.SaveObservation(tx, &observed)
 			})
 			if e != nil {
+				mountComplete = false
 				allUnmounted = false
 				if !errors.Is(e, d.ErrConflict) {
 					return e
 				}
+			}
+		}
+		if m.State == "revoked" && mountComplete {
+			m.State = "released"
+			m.UpdatedAt = time.Now().UTC()
+			if e = r.Tx.RunInTx(ctx, func(tx context.Context) error {
+				if e := r.Store.LockDirectory(tx, id); e != nil {
+					return e
+				}
+				return r.putMount(tx, &m, m.Revision)
+			}); e != nil {
+				return e
 			}
 		}
 	}

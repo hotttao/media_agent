@@ -19,7 +19,7 @@ func toGrant(v *d.DirectoryGrant) *pb.GrantResponse {
 	return &pb.GrantResponse{Id: v.ID, BindingId: v.BindingID, SubjectType: v.SubjectType, SubjectId: v.SubjectID, Access: string(v.Access), Status: v.Status, Revision: v.Revision}
 }
 func toMount(v *d.WorkspaceMount, observed string) *pb.MountResponse {
-	return &pb.MountResponse{Id: v.ID, BindingId: v.BindingID, WorkspaceId: v.WorkspaceID, Name: v.Name, Access: string(v.Access), State: v.State, Revision: v.Revision, Path: "/mnt/afs/" + v.Name, ObservedState: observed}
+	return &pb.MountResponse{AliasEpoch: v.AliasEpoch, Id: v.ID, BindingId: v.BindingID, WorkspaceId: v.WorkspaceID, Name: v.Name, Access: string(v.Access), State: v.State, Revision: v.Revision, Path: "/mnt/afs/" + v.Name, ObservedState: observed}
 }
 func writeError(c *app.RequestContext, e error) {
 	status, code := 503, "afs_unavailable"

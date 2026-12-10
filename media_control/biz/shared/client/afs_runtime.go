@@ -49,5 +49,5 @@ func (c AFSRuntime) Apply(ctx context.Context, owner, mount string, revision int
 	if v.MountId != mount || v.DesiredRevision != revision || v.ReplicaId != instance.ReplicaID || v.IncarnationId != instance.IncarnationID {
 		return d.MountObservation{}, ErrAFSRuntimeUnavailable
 	}
-	return d.MountObservation{MountID: v.MountId, DesiredRevision: v.DesiredRevision, InstanceID: v.ReplicaId, IncarnationID: v.IncarnationId, State: v.State}, nil
+	return d.MountObservation{AliasEpoch: v.AliasEpoch, MountID: v.MountId, DesiredRevision: v.DesiredRevision, InstanceID: v.ReplicaId, IncarnationID: v.IncarnationId, State: v.State}, nil
 }

@@ -33,9 +33,9 @@ message DirectoryResponse { string id=1; string workspace_id=2; string organizat
 message DirectoriesResponse { repeated DirectoryResponse directories=1; }
 message GrantResponse { string id=1; string binding_id=2; string subject_type=3; string subject_id=4; string access=5; string status=6; int64 revision=7; }
 message GrantsResponse { repeated GrantResponse grants=1; }
-message MountResponse { string id=1; string binding_id=2; string workspace_id=3; string name=4; string access=5; string state=6; int64 revision=7; string path=8; string observed_state=9; }
+message MountResponse { string id=1; string binding_id=2; string workspace_id=3; string name=4; string access=5; string state=6; int64 revision=7; string path=8; string observed_state=9; int64 alias_epoch=10; }
 message MountsResponse { repeated MountResponse mounts=1; }
-message ObservationResponse { string mount_id=1; string instance_id=2; string incarnation_id=3; int64 desired_revision=4; int64 sequence=5; string state=6; string error_code=7; int64 observed_at=8; }
+message ObservationResponse { string mount_id=1; string instance_id=2; string incarnation_id=3; int64 desired_revision=4; int64 sequence=5; string state=6; string error_code=7; int64 observed_at=8; int64 alias_epoch=9; }
 message ObservationsResponse { repeated ObservationResponse observations=1; }
 // Privileged Gateway response, never returned by a user route.
-message MountPlanResponse { string mount_id=1; string binding_id=2; string workspace_id=3; string agent_config_id=4; string environment_id=5; string name=6; string directory_id=7; string access_key=8; string state=9; string access=10; int64 revision=11; }
+message MountPlanResponse { string mount_id=1; string binding_id=2; string workspace_id=3; string agent_config_id=4; string environment_id=5; string name=6; string directory_id=7; string access_key=8; string state=9; string access=10; int64 revision=11; int64 alias_epoch=12; }

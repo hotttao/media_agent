@@ -31,6 +31,7 @@ from adapter.schemas.runtime_session.response import (
     AgentRequestResponse,
     MessageResponse,
     RuntimeSessionResponse,
+    ToolResultReceiptResponse,
     TurnResponse,
     UniversalEventResponse,
 )
@@ -139,6 +140,20 @@ def build_runtime_session_router() -> APIRouter:
                 raise InvalidTurn(f"turn not found: {turn_id}")
             return _turn_response(turn)
         except InvalidTurn as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @router.get(
+        "/{session_id}/turns/{turn_id}/tool-result-receipts/{receipt_id}",
+        response_model=ToolResultReceiptResponse,
+    )
+    async def delivery_receipt(
+        session_id: str, turn_id: str, receipt_id: str, service: RuntimeSessionServiceDep
+    ) -> ToolResultReceiptResponse:
+        try:
+            return ToolResultReceiptResponse.model_validate(
+                await service.delivery_receipt(session_id, turn_id, receipt_id)
+            )
+        except (RuntimeSessionNotFound, InvalidTurn) as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
 
     @router.post("/{session_id}/turns/{turn_id}/interrupt", status_code=status.HTTP_202_ACCEPTED)

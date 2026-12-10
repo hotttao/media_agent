@@ -1,14 +1,15 @@
 // afs-sidecar repairs kernel mounts left by an interrupted external FUSE
-// process, then execs that provider. It is runtime infrastructure, not a domain.
+// process, then supervises its managed fencing adapter and raw provider.
 package main
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
+	"os/signal"
 	"path"
 	"regexp"
 	"strings"
@@ -65,28 +66,40 @@ func clean(input io.Reader, unmount func(string, int) error) error {
 	return nil
 }
 func main() {
-	info, e := os.Open("/proc/self/mountinfo")
-	if e != nil {
-		fmt.Fprintln(os.Stderr, "AFS mount inventory unavailable")
-		os.Exit(1)
+
+	// Shared propagation may leave more than one mount at the same path after
+	// abrupt provider termination. Re-read inventory after each detach pass.
+	for attempt := 0; attempt < 64; attempt++ {
+		info, e := os.Open("/proc/self/mountinfo")
+		if e != nil {
+			fmt.Fprintln(os.Stderr, "AFS mount inventory unavailable")
+			os.Exit(1)
+		}
+		mounts, e := staleMounts(info)
+		_ = info.Close()
+		if e != nil {
+			fmt.Fprintln(os.Stderr, "AFS mount inventory unavailable")
+			os.Exit(1)
+		}
+		if len(mounts) == 0 {
+			break
+		}
+		for _, mount := range mounts {
+			if e = syscall.Unmount(mount, syscall.MNT_DETACH|8); e != nil && !errors.Is(e, syscall.EINVAL) && !errors.Is(e, syscall.ENOENT) {
+				fmt.Fprintln(os.Stderr, "AFS mount cleanup failed")
+				os.Exit(1)
+			}
+		}
+		if attempt == 63 {
+			fmt.Fprintln(os.Stderr, "AFS mount cleanup did not converge")
+			os.Exit(1)
+		}
 	}
-	e = clean(info, syscall.Unmount)
-	_ = info.Close()
-	if e != nil {
-		fmt.Fprintln(os.Stderr, "AFS mount cleanup failed")
-		os.Exit(1)
-	}
-	binary, e := exec.LookPath("afs-fuse")
-	if e != nil {
-		fmt.Fprintln(os.Stderr, "AFS provider binary unavailable")
-		os.Exit(1)
-	}
-	args := os.Args[1:]
-	if len(args) == 0 {
-		args = []string{"/etc/afs/fuse-server.toml"}
-	}
-	if e = syscall.Exec(binary, append([]string{binary}, args...), os.Environ()); e != nil {
-		fmt.Fprintln(os.Stderr, "AFS provider startup failed")
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer cancel()
+	if e := runManaged(ctx, os.Args[1:]); e != nil {
+		fmt.Fprintln(os.Stderr, "AFS managed runtime failed")
 		os.Exit(1)
 	}
 }

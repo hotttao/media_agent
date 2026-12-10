@@ -70,6 +70,19 @@ class FakeRepository:
             None,
         )
 
+    async def find_delivery_receipt(
+        self, session_id: str, turn_id: str, receipt_id: str
+    ) -> UniversalEvent | None:
+        for event in self.events:
+            if event.session_id != session_id or event.turn_id != turn_id:
+                continue
+            markers = event.payload.get("delivery_receipts")
+            if isinstance(markers, list) and any(
+                isinstance(m, dict) and m.get("receipt_id") == receipt_id for m in markers
+            ):
+                return event
+        return None
+
     async def list_events_after(
         self, session_id: str, after_sequence: int, limit: int
     ) -> list[UniversalEvent]:
@@ -399,3 +412,91 @@ async def test_paused_retry_keeps_same_submission_key_and_exact_lookup() -> None
     with pytest.raises(InvalidTurn, match="submission not found"):
         await service.find_submission("paused", "retry")
     assert (await service.find_submission("paused", "first")).turn_id == first.turn_id
+
+
+@pytest.mark.asyncio
+async def test_durable_foreground_receipt_survives_truncation_and_terminal_boundary() -> None:
+    import json
+    from uuid import uuid4
+
+    from adapter.biz.domain.runtime_session.runtime_event import normalize_tool_result
+
+    repository = FakeRepository()
+    service = RuntimeSessionService(FakeTransactionRunner(), repository)
+    sid = str(uuid4())
+    await service.register(RegisterRuntimeSession(sid, 1, "test:v1"))
+    turn = await service.submit_turn(SubmitTurn(sid, "parent", 1, {"text": "delegate"}))
+    token = str(uuid4())
+    marker = {
+        "protocol_version": 1,
+        "receipt_id": token,
+        "call_id": str(uuid4()),
+        "parent_session_id": sid,
+        "parent_turn_id": turn.turn_id,
+        "result_revision": 1,
+    }
+    payload = {
+        "call_id": marker["call_id"],
+        "result_revision": 1,
+        "_platform_delivery_receipt": marker,
+        "result": "X" * 100000,
+    }
+    output = json.dumps({"structuredContent": payload})
+    raw: dict[str, object] = {
+        "type": "item.completed",
+        "item": {
+            "item_id": "tool-result",
+            "kind": "tool_result",
+            "status": "completed",
+            "content": [{"type": "tool_result", "call_id": "mcp-call", "output": output}],
+        },
+    }
+    assert (await service.delivery_receipt(sid, turn.turn_id, token))["status"] == "pending"
+    normalized = normalize_tool_result(raw, 512)
+    assert normalized["delivery_receipts"] == [marker]
+    event = await service.persist_runtime_event(sid, turn.turn_id, normalized)
+    # A new service instance only reads committed repository facts.
+    restarted = RuntimeSessionService(FakeTransactionRunner(), repository)
+    proof = await restarted.delivery_receipt(sid, turn.turn_id, token)
+    assert proof["status"] == "recorded" and proof["event_id"] == event.event_id
+    assert len(repository.messages) == 2
+    await service.finalize_turn(sid, turn.turn_id, TurnStatus.COMPLETED)
+    assert (await restarted.delivery_receipt(sid, turn.turn_id, token))["status"] == "recorded"
+    assert (await restarted.delivery_receipt(sid, turn.turn_id, str(uuid4())))["status"] == "closed"
+    with pytest.raises(InvalidTurn, match="late Runtime event"):
+        await service.persist_runtime_event(sid, turn.turn_id, normalized)
+
+
+def test_receipt_extraction_rejects_errors_nested_content_and_forged_metadata() -> None:
+    import json
+    from uuid import uuid4
+
+    from adapter.biz.domain.runtime_session.runtime_event import normalize_tool_result
+
+    marker = {
+        "protocol_version": 1,
+        "receipt_id": str(uuid4()),
+        "call_id": str(uuid4()),
+        "parent_session_id": str(uuid4()),
+        "parent_turn_id": str(uuid4()),
+        "result_revision": 1,
+    }
+    payload = {
+        "call_id": marker["call_id"],
+        "result_revision": 1,
+        "_platform_delivery_receipt": marker,
+    }
+    for output, failed in [
+        (json.dumps(payload), True),
+        (json.dumps({"result": payload}), False),
+        ("ordinary text", False),
+    ]:
+        raw: dict[str, object] = {
+            "type": "item.completed",
+            "delivery_receipts": [marker],
+            "item": {
+                "kind": "tool_result",
+                "content": [{"type": "tool_result", "is_error": failed, "output": output}],
+            },
+        }
+        assert normalize_tool_result(raw)["delivery_receipts"] == []

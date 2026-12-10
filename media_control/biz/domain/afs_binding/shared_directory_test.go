@@ -24,14 +24,19 @@ func TestReadOnlyCeilingCannotGrantWrite(t *testing.T) {
 	}
 }
 func TestObservationCannotReviveRevokedOrDifferentInstance(t *testing.T) {
-	mount := WorkspaceMount{ID: "mount", Revision: 2, State: "active"}
-	obs := MountObservation{MountID: "mount", DesiredRevision: 2, InstanceID: "replica", IncarnationID: "current", Sequence: 1, State: "mounted"}
+	mount := WorkspaceMount{AliasEpoch: 2, ID: "mount", Revision: 2, State: "active"}
+	obs := MountObservation{AliasEpoch: 2, MountID: "mount", DesiredRevision: 2, InstanceID: "replica", IncarnationID: "current", Sequence: 1, State: "mounted"}
 	if e := obs.Validate(mount, "replica", "current"); e != nil {
 		t.Fatal(e)
 	}
 	if e := obs.Validate(mount, "replica", "old"); !errors.Is(e, ErrConflict) {
 		t.Fatal("stale generation accepted", e)
 	}
+	obs.AliasEpoch = 1
+	if e := obs.Validate(mount, "replica", "current"); !errors.Is(e, ErrConflict) {
+		t.Fatal("old alias epoch accepted", e)
+	}
+	obs.AliasEpoch = 2
 	mount.Revision = 3
 	if e := obs.Validate(mount, "replica", "current"); !errors.Is(e, ErrConflict) {
 		t.Fatal("old desired version accepted", e)

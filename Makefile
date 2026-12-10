@@ -24,6 +24,7 @@ BIZ_PROTOS := $(shell find idl -type f -name '*.proto' \
 		-not -path 'idl/openapiv3/*' \
 		-not -path 'idl/config/*' \
 		-not -path 'idl/external/*' \
+		-not -path 'idl/runtime/*' \
 		-not -name 'api.proto' \
 		| sed 's|^idl/||')
 
@@ -97,3 +98,8 @@ swagger-ui-fetch:
 pb-afs:
 	protoc --proto_path=idl --go_out=. --go_opt=module=media_agent \
 		--go-grpc_out=. --go-grpc_opt=module=media_agent external/afs/afs.proto
+
+.PHONY: pb-afs-managed
+pb-afs-managed:
+	protoc --proto_path=idl --go_out=. --go_opt=module=media_agent \
+		--go-grpc_out=. --go-grpc_opt=module=media_agent idl/runtime/afs_managed.proto

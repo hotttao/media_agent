@@ -4,6 +4,7 @@ description: Agent 运行会话、Turn 串行队列与可恢复交互事实
 dependencies:
   - media_agent_gateway/agent_session
 related_workflow:
+  - project_share_and_result_consumption
   - execute_turn
   - agent_session_startup
 ---
@@ -270,3 +271,9 @@ TurnInputProvenance 是受信任 Gateway/运行适配器提交的值对象，包
 唯一(session_id,call_id,result_revision,notification_kind)。重复交付返回原凭证，不再次生成有效结果输入；Task dispatcher 必须识别“已作为工具结果接受”的回执，不能要求所有去重结果都创建新 Turn。
 
 只有支持“先持久接收、再将工具结果交给模型”的运行适配器才能声明可靠 foreground consumption；不支持时保留 automatic/poll，不把工具 HTTP 返回推断成 consumed。调用结算通过 Agent 的确定 Turn/Message 查询，不能由 Gateway 直接读 Agent 表或从 SSE 断线推导失败。
+
+## 工具结果消费回执
+
+真实成功 tool_result 可携带平台 `_platform_delivery_receipt`（v1、receipt_id、Call/result revision、父 Session/Turn）。`normalize_tool_result` 在输出截断前提取严格 MCP envelope；不递归扫描任意子结果、不接受失败工具或普通 assistant 文本。仅与实际父 Session/Turn 一致的 marker 随 UniversalEvent 保存，Message/Event 同事务，无独立可提前提交的回执表。
+
+`GET /api/v1/runtime-sessions/{session_id}/turns/{turn_id}/tool-result-receipts/{receipt_id}` 在 Session 锁下读取 marker 与 Turn 边界，返回 recorded（事件 ID/sequence）、pending 或 closed。closed 仅表示该父 Turn 已终态且没有该回执，普通 404/传输错误不可替代。事件持久化与 finalize 共用 Session 锁，终态后的迟到事件被拒绝；ACP 先排空通知再结束 Turn，保证 fallback 与前台消费不同时成立。此接口沿用 Runtime Assertion 与实例/执行世代治理。

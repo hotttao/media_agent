@@ -213,7 +213,7 @@ func main() {
 				if afsCfg.GetEnvironmentId() != runtimeCfg.GetEnvironmentId() || afsCfg.GetControllerAddress() == "" || afsCfg.GetGatewayCredential() == "" {
 					log.Fatal("invalid AFS Gateway configuration")
 				}
-				afsruntimehandler.Configure(&workflow.AFSRuntime{EnvironmentID: runtimeCfg.GetEnvironmentId(), Membership: provisioning, Instances: instances, Native: native, Plans: sharedclient.AFSControl{BaseURL: os.Getenv("MEDIA_CONTROL_URL"), ServiceToken: internalToken, GatewayCredential: afsCfg.GetGatewayCredential()}, Fuse: sharedclient.AFSFuse{ControllerAddress: afsRuntimeAddress(afsCfg.GetControllerAddress(), afsCfg.GetRuntimeControllerAddress()), Port: int(afsCfg.GetFusePort())}})
+				afsruntimehandler.Configure(&workflow.AFSRuntime{EnvironmentID: runtimeCfg.GetEnvironmentId(), Membership: provisioning, Instances: instances, Native: native, Plans: sharedclient.AFSControl{BaseURL: os.Getenv("MEDIA_CONTROL_URL"), ServiceToken: internalToken, GatewayCredential: afsCfg.GetGatewayCredential()}, Fuse: sharedclient.AFSFuse{Port: int(afsCfg.GetFusePort())}})
 			}
 
 		}
@@ -380,11 +380,4 @@ func resolveDefaultLogDir(appName string) string {
 		}
 		dir = parent
 	}
-}
-
-func afsRuntimeAddress(provider, runtime string) string {
-	if runtime != "" {
-		return runtime
-	}
-	return provider
 }

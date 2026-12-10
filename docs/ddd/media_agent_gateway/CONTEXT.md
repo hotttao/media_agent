@@ -117,3 +117,7 @@ _禁用替代词_：Execution Principal、目标所有者
 **Execution Principal（执行主体）**:
 在目标 Workspace 内代表其 Agent 执行任务的身份；原始发起人与调用授权引用始终独立保留。
 _禁用替代词_：调用发起人、匿名用户
+
+**Foreground Consumption Receipt（前台消费回执）**:
+父 Agent Runtime 已将指定调用结果作为本 Turn 的工具结果持久保存的证据。
+_禁用替代词_：GET 成功、HTTP 已返回、父 Turn 已完成

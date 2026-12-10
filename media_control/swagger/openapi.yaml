@@ -2838,6 +2838,136 @@ paths:
                         application/json:
                             schema:
                                 $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-projects:
+        get:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_ListProjects
+            parameters:
+                - name: workspace_id
+                  in: query
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProjectsResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+        post:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_CreateProject
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/CreateRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProjectResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-projects/{project_id}:
+        get:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_GetProject
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProjectResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-projects/{project_id}/delete:
+        post:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_DeleteProject
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/DeleteRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProjectResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
+    /api/v1/teamwork-projects/{project_id}/members:
+        post:
+            tags:
+                - TeamworkProjectService
+            operationId: TeamworkProjectService_PutProjectMember
+            parameters:
+                - name: project_id
+                  in: path
+                  required: true
+                  schema:
+                    type: string
+            requestBody:
+                content:
+                    application/json:
+                        schema:
+                            $ref: '#/components/schemas/MemberRequest'
+                required: true
+            responses:
+                "200":
+                    description: OK
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/ProjectResponse'
+                default:
+                    description: Default error response
+                    content:
+                        application/json:
+                            schema:
+                                $ref: '#/components/schemas/Status'
     /api/v1/teamwork-topologies:
         get:
             tags:
@@ -4650,6 +4780,15 @@ components:
                     type: string
                 capabilities_json:
                     type: string
+        CreateRequest:
+            type: object
+            properties:
+                coordinator_workspace_id:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
         CreateScheduleRequest:
             type: object
             properties:
@@ -4784,6 +4923,13 @@ components:
             type: object
             properties:
                 environment_id:
+                    type: string
+                expected_version:
+                    type: string
+        DeleteRequest:
+            type: object
+            properties:
+                workspace_id:
                     type: string
                 expected_version:
                     type: string
@@ -5234,6 +5380,28 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/WorkspaceResponse'
+        Member:
+            type: object
+            properties:
+                id:
+                    type: string
+                workspace_id:
+                    type: string
+                state:
+                    type: string
+        MemberRequest:
+            type: object
+            properties:
+                project_id:
+                    type: string
+                workspace_id:
+                    type: string
+                expected_version:
+                    type: string
+                confirm:
+                    type: boolean
+                remove:
+                    type: boolean
         MemberResponse:
             type: object
             properties:
@@ -5361,6 +5529,8 @@ components:
                     type: string
                 revision:
                     type: string
+                alias_epoch:
+                    type: string
             description: Privileged Gateway response, never returned by a user route.
         MountRequest:
             type: object
@@ -5396,6 +5566,8 @@ components:
                     type: string
                 observed_state:
                     type: string
+                alias_epoch:
+                    type: string
         MountsResponse:
             type: object
             properties:
@@ -5421,6 +5593,8 @@ components:
                 error_code:
                     type: string
                 observed_at:
+                    type: string
+                alias_epoch:
                     type: string
         ObservationsResponse:
             type: object
@@ -5491,6 +5665,36 @@ components:
                     type: array
                     items:
                         $ref: '#/components/schemas/InstanceView'
+        ProjectResponse:
+            type: object
+            properties:
+                id:
+                    type: string
+                organization_id:
+                    type: string
+                owner_user_id:
+                    type: string
+                coordinator_workspace_id:
+                    type: string
+                name:
+                    type: string
+                description:
+                    type: string
+                state:
+                    type: string
+                version:
+                    type: string
+                members:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/Member'
+        ProjectsResponse:
+            type: object
+            properties:
+                projects:
+                    type: array
+                    items:
+                        $ref: '#/components/schemas/ProjectResponse'
         PromptGrant:
             type: object
             properties:
@@ -6364,6 +6568,7 @@ tags:
     - name: RuntimeEnvironmentService
     - name: ShareMetadataService
     - name: SkillService
+    - name: TeamworkProjectService
     - name: TeamworkService
     - name: WorkspaceGovernanceService
     - name: WorkspaceMetadataService

@@ -76,6 +76,14 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 	if e != nil {
 		return nil, e
 	}
+	if r.DeliveryPolicy == "foreground_with_receipt" {
+		if c.TurnID == "" {
+			return nil, d.ErrInvalid
+		}
+		if _, ok := w.Calls.(d.ForegroundRepository); !ok {
+			return nil, d.ErrInvalid
+		}
+	}
 	parent, e := w.authorize(ctx, c)
 	if e != nil {
 		return nil, e
@@ -249,6 +257,12 @@ func (w *Workflow) Create(ctx context.Context, c Caller, r d.Request) (*d.Call, 
 		call.InitialTaskID = child.ID
 		if e = w.Calls.Create(tx, call); e != nil {
 			return e
+		}
+		if r.DeliveryPolicy == "foreground_with_receipt" {
+			store := w.Calls.(d.ForegroundRepository)
+			if e = store.CreateForeground(tx, &d.ForegroundClaim{CallID: call.ID, ParentTurnID: c.TurnID, ReceiptID: uuid.NewString(), State: "waiting", Version: 1}); e != nil {
+				return e
+			}
 		}
 		return w.Calls.AddExecution(tx, &d.Execution{CallID: call.ID, TaskID: child.ID, Role: "initial", CauseKey: call.ID, Sequence: 1, CreatedAt: now})
 	})

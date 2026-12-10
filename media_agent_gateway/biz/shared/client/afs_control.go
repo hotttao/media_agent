@@ -13,6 +13,8 @@ var ErrAFSConflict = errors.New("AFS resource conflict")
 var ErrAFSForbidden = errors.New("AFS resource forbidden")
 
 type AFSMountPlan struct {
+	AliasEpoch                                                                                                 int64
+	ResourceUID                                                                                                string
 	MountID, BindingID, WorkspaceID, AgentConfigID, EnvironmentID, Name, DirectoryID, AccessKey, State, Access string
 	Revision                                                                                                   int64
 }
@@ -36,7 +38,7 @@ func (c AFSControl) MountPlan(ctx context.Context, owner, id string, revision in
 	if v == nil || v.MountId != id || v.Revision != revision || v.WorkspaceId == "" || v.AgentConfigId == "" || v.EnvironmentId == "" {
 		return AFSMountPlan{}, ErrAFSConflict
 	}
-	return AFSMountPlan{MountID: v.MountId, BindingID: v.BindingId, WorkspaceID: v.WorkspaceId, AgentConfigID: v.AgentConfigId, EnvironmentID: v.EnvironmentId, Name: v.Name, DirectoryID: v.DirectoryId, AccessKey: v.AccessKey, State: v.State, Access: v.Access, Revision: v.Revision}, nil
+	return AFSMountPlan{AliasEpoch: v.AliasEpoch, MountID: v.MountId, BindingID: v.BindingId, WorkspaceID: v.WorkspaceId, AgentConfigID: v.AgentConfigId, EnvironmentID: v.EnvironmentId, Name: v.Name, DirectoryID: v.DirectoryId, AccessKey: v.AccessKey, State: v.State, Access: v.Access, Revision: v.Revision}, nil
 }
 
 type AFSDirectory struct {

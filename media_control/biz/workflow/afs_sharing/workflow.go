@@ -32,7 +32,12 @@ type Cipher interface {
 	Encrypt(string) ([]byte, error)
 	Decrypt([]byte) (string, error)
 }
+type ProjectAccess interface {
+	AuthorizeProject(context.Context, string, string, string, string) (bool, string, error)
+	ProjectsForWorkspace(context.Context, string, string) ([]string, error)
+}
 type Workflow struct {
+	Projects   ProjectAccess
 	Runtime    Runtime
 	Store      d.SharingRepository
 	Bindings   d.Repository
@@ -86,9 +91,15 @@ func (w *Workflow) Share(ctx context.Context, c ShareCommand) (*d.SharedDirector
 	} else if !errors.Is(e, d.ErrNotFound) {
 		return nil, e
 	}
+	generation := ""
+	if previous, e := w.Store.LastDirectory(ctx, c.WorkspaceID, name); e == nil {
+		generation = previous.BindingID
+	} else if !errors.Is(e, d.ErrNotFound) {
+		return nil, e
+	}
 	now := time.Now().UTC()
 	id := uuid.NewString()
-	v := &d.SharedDirectory{BindingID: id, OwnerWorkspaceID: c.WorkspaceID, OrganizationID: owner.OrganizationID, EnvironmentID: placement.EnvironmentID, Name: name, Permission: string(d.ReadWrite), OperationID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(c.WorkspaceID+":"+c.RequestKey)).String(), State: "pending", Version: 1, CreatedAt: now, UpdatedAt: now}
+	v := &d.SharedDirectory{BindingID: id, OwnerWorkspaceID: c.WorkspaceID, OrganizationID: owner.OrganizationID, EnvironmentID: placement.EnvironmentID, Name: name, Permission: string(d.ReadWrite), OperationID: uuid.NewSHA1(uuid.NameSpaceOID, []byte(c.WorkspaceID+":"+c.RequestKey+":"+generation)).String(), State: "pending", Version: 1, CreatedAt: now, UpdatedAt: now}
 	grant := &d.DirectoryGrant{ID: uuid.NewString(), BindingID: id, SubjectType: "workspace", SubjectID: c.WorkspaceID, Access: d.ReadWrite, Status: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
 	mount := &d.WorkspaceMount{ID: uuid.NewString(), BindingID: id, WorkspaceID: c.WorkspaceID, Name: name, GrantID: grant.ID, Access: d.ReadWrite, State: "active", Revision: 1, CreatedAt: now, UpdatedAt: now}
 	e = w.Tx.RunInTx(ctx, func(tx context.Context) error {
@@ -104,7 +115,7 @@ func (w *Workflow) Share(ctx context.Context, c ShareCommand) (*d.SharedDirector
 		if e := w.Store.PutGrant(tx, grant, 0); e != nil {
 			return e
 		}
-		return w.Store.PutMount(tx, mount, 0)
+		return w.putMount(tx, mount, 0)
 	})
 	if errors.Is(e, d.ErrConflict) {
 		if found, findErr := w.Store.FindDirectory(ctx, c.WorkspaceID, name); findErr == nil {
@@ -186,9 +197,16 @@ func (w *Workflow) Grant(ctx context.Context, c GrantCommand) (*d.DirectoryGrant
 			return nil, d.ErrForbidden
 		}
 	case "project":
-		// Project is a separate migration. No caller-supplied project ID can become
-		// an authorization fact while its admission authority is not integrated.
-		return nil, d.ErrForbidden
+		if w.Projects == nil {
+			return nil, d.ErrForbidden
+		}
+		allowed, org, e := w.Projects.AuthorizeProject(ctx, c.Owner, c.SubjectID, "", "grant")
+		if e != nil {
+			return nil, e
+		}
+		if !allowed && !c.Revoke || org != v.OrganizationID {
+			return nil, d.ErrForbidden
+		}
 	}
 	grants, e := w.Store.Grants(ctx, v.BindingID)
 	if e != nil {
@@ -239,7 +257,7 @@ func (w *Workflow) Grant(ctx context.Context, c GrantCommand) (*d.DirectoryGrant
 					m.Access = access
 				}
 				m.UpdatedAt = now
-				if e = w.Store.PutMount(tx, &m, m.Revision); e != nil {
+				if e = w.putMount(tx, &m, m.Revision); e != nil {
 					return e
 				}
 			}
@@ -294,7 +312,7 @@ func (w *Workflow) Revoke(ctx context.Context, owner, id string, expected int64)
 			if m.State == "active" {
 				m.State = "revoked"
 				m.UpdatedAt = now
-				if e = w.Store.PutMount(tx, &m, m.Revision); e != nil {
+				if e = w.putMount(tx, &m, m.Revision); e != nil {
 					return e
 				}
 			}
@@ -354,6 +372,14 @@ func (w *Workflow) Mount(ctx context.Context, c MountCommand) (*d.WorkspaceMount
 			allowed = g.SubjectID == c.WorkspaceID
 		case "user":
 			allowed = g.SubjectID == c.Owner
+		case "project":
+			if w.Projects != nil {
+				ok, org, e := w.Projects.AuthorizeProject(ctx, c.Owner, g.SubjectID, c.WorkspaceID, "mount")
+				if e != nil {
+					return nil, e
+				}
+				allowed = ok && org == directory.OrganizationID
+			}
 		case "team":
 			if w.Teams != nil {
 				facts, e := w.Teams.Authorize(ctx, c.Owner, g.SubjectID, "view")
@@ -379,7 +405,7 @@ func (w *Workflow) Mount(ctx context.Context, c MountCommand) (*d.WorkspaceMount
 	}
 	found := false
 	for _, old := range existing {
-		if old.Name == name {
+		if old.Name == name && old.State != "released" {
 			if old.BindingID != c.BindingID {
 				return nil, d.ErrConflict
 			}
@@ -410,7 +436,7 @@ func (w *Workflow) Mount(ctx context.Context, c MountCommand) (*d.WorkspaceMount
 		if current.Version != directory.Version || current.State == "revoking" || current.State == "revoked" {
 			return d.ErrConflict
 		}
-		return w.Store.PutMount(tx, v, c.ExpectedRevision)
+		return w.putMount(tx, v, c.ExpectedRevision)
 	})
 	return v, e
 }
@@ -422,11 +448,14 @@ func (w *Workflow) Unmount(ctx context.Context, owner, id string, expected int64
 	if _, _, e = w.workspace(ctx, owner, v.WorkspaceID); e != nil {
 		return nil, e
 	}
+	if v.State == "released" || v.State == "revoked" {
+		return v, nil
+	}
 	if v.Revision != expected {
 		return nil, d.ErrConflict
 	}
 	v.State = "revoked"
 	v.UpdatedAt = time.Now().UTC()
-	e = w.Tx.RunInTx(ctx, func(tx context.Context) error { return w.Store.PutMount(tx, v, expected) })
+	e = w.Tx.RunInTx(ctx, func(tx context.Context) error { return w.putMount(tx, v, expected) })
 	return v, e
 }

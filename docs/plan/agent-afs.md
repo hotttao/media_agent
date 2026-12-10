@@ -23,3 +23,7 @@ P1 → P2 → P3/P4 → P5。本阶段的实现和本地适配器验收完成；
 [运行说明](../human/wiki/agent-afs-call-agent.md)记录配置与部署步骤。默认关闭，尚未在用户现有服务栈启用。Kubernetes 装配测试通过，但真实集群 FUSE 验收未执行；真实模型联合推理未执行。已有冻结 target 没有原地 AFS profile 升级入口，本阶段以启用后的新 target 为运行范围，旧 target 升级需要单独受控迁移，不能删除数据库行绕过。
 
 Project Grant、物理删除、别名释放、Web 文件浏览及 Memory Store 不在本阶段。
+
+## 后续补全（2026-12-10）
+
+Project Grant 与别名安全释放/复用已由 [三项补全计划](afs-call-completion.md) 实现并验证。以上“不在本阶段”描述的是原实施批次，不代表这两项当前仍未开发。物理文件删除与 Web 文件浏览仍未实现。

@@ -31,6 +31,7 @@ type ApplyAFSMount struct {
 	Revision                                       int64
 }
 type AFSObservation struct {
+	AliasEpoch                               int64
 	MountID, ReplicaID, IncarnationID, State string
 	Revision                                 int64
 }
@@ -62,6 +63,7 @@ func (w *AFSRuntime) Apply(ctx context.Context, c ApplyAFSMount) (AFSObservation
 	}
 	// Both the destination and the credentials come from verified authorities,
 	// never from an endpoint or key in the caller's request.
+	plan.ResourceUID = facts.Locator.ResourceUID
 	if e = w.Fuse.Reconcile(ctx, facts.Endpoint, plan); e != nil {
 		return AFSObservation{}, e
 	}
@@ -73,7 +75,7 @@ func (w *AFSRuntime) Apply(ctx context.Context, c ApplyAFSMount) (AFSObservation
 	if e != nil || !verified.Running || verified.Generation != instance.ResourceGeneration || verified.Locator.ResourceUID != instance.ResourceUID {
 		return AFSObservation{}, client.ErrAFSConflict
 	}
-	return AFSObservation{MountID: plan.MountID, ReplicaID: c.ReplicaID, IncarnationID: c.IncarnationID, Revision: plan.Revision, State: plan.State}, nil
+	return AFSObservation{AliasEpoch: plan.AliasEpoch, MountID: plan.MountID, ReplicaID: c.ReplicaID, IncarnationID: c.IncarnationID, Revision: plan.Revision, State: plan.State}, nil
 }
 
 func (w *AFSRuntime) InstancesForWorkspace(ctx context.Context, workspace string) ([]client.MetadataInstance, bool, error) {

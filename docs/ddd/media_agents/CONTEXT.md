@@ -87,3 +87,7 @@ _禁用替代词_：Change Proposal、Configuration Approval、Agent Call
 **Turn Input Provenance（轮次输入来源）**:
 标识一次执行输入来自用户、获授权的调用结果或其他平台触发事实的可信来源，不由提示词内容决定。
 _禁用替代词_：Message Role、Prompt Tag、Caller Header
+
+**Tool Result Receipt（工具结果回执）**:
+Runtime 将指定 token、Call/revision 与父 Session/Turn 的成功工具结果随 Message/Event 原子提交后，提供事件 ID/sequence 作为消费证明。普通文本、GET 和 HTTP 返回不构成证明；父 Turn 终态且无回执的受锁边界才允许自动回退。
+_禁用替代词_：HTTP 成功、前台读取、模型推理完成

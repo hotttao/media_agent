@@ -237,3 +237,12 @@ func (r *HTTPRuntime) FindSubmission(ctx context.Context, session, key string) (
 	}
 	return &out, nil
 }
+
+func (r *HTTPRuntime) ToolResultReceipt(ctx context.Context, session, turn, receipt string) (*ToolResultReceipt, error) {
+	var output ToolResultReceipt
+	path := "/api/v1/runtime-sessions/" + url.PathEscape(session) + "/turns/" + url.PathEscape(turn) + "/tool-result-receipts/" + url.PathEscape(receipt)
+	if e := r.doJSON(ctx, http.MethodGet, path, nil, &output); e != nil {
+		return nil, e
+	}
+	return &output, nil
+}

@@ -45,3 +45,13 @@ type AgentCallDelivery struct {
 }
 
 func (AgentCallDelivery) TableName() string { return "media_agent_gateway.agent_call_deliveries" }
+
+type AgentCallForegroundClaim struct {
+	CallID                         string `gorm:"primaryKey"`
+	ParentTurnID, ReceiptID, State string
+	ResultRevision, Version        int64
+}
+
+func (AgentCallForegroundClaim) TableName() string {
+	return "media_agent_gateway.agent_call_foreground_claims"
+}

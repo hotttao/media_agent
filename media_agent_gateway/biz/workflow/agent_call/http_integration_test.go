@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -30,16 +32,41 @@ import (
 )
 
 type httpRuntimeFixture struct {
-	mu            sync.Mutex
-	turns         map[string]client.Turn
-	messages      map[string][]client.Message
-	requests      map[string][]client.AgentRequest
-	paused        map[string]bool
-	pauseOnSubmit string
-	submissions   int
+	mu                sync.Mutex
+	turns             map[string]client.Turn
+	messages          map[string][]client.Message
+	requests          map[string][]client.AgentRequest
+	paused            map[string]bool
+	pauseOnSubmit     string
+	receiptRuntimeURL string
+	receipts          map[string]client.ToolResultReceipt
+	submissions       int
 }
 
 func (f *httpRuntimeFixture) serve(w http.ResponseWriter, r *http.Request) {
+	if f.receiptRuntimeURL != "" && strings.Contains(r.URL.Path, "/tool-result-receipts/") {
+		// Two deliberately invalid scenarios remain fixture-driven; all others
+		// query the actual Python Runtime API with its PostgreSQL receipt store.
+		f.mu.Lock()
+		var bad bool
+		for token, proof := range f.receipts {
+			if strings.HasSuffix(r.URL.Path, "/"+token) && proof.ResultRevision == 2 {
+				bad = true
+			}
+		}
+		parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
+		if len(parts) > 5 {
+			if _, ok := f.turns[parts[5]]; !ok {
+				bad = true
+			}
+		}
+		f.mu.Unlock()
+		if !bad {
+			target, _ := url.Parse(f.receiptRuntimeURL)
+			httputil.NewSingleHostReverseProxy(target).ServeHTTP(w, r)
+			return
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
@@ -99,6 +126,18 @@ func (f *httpRuntimeFixture) serve(w http.ResponseWriter, r *http.Request) {
 			turn, ok := f.turns[parts[5]]
 			if !ok || turn.SessionID != sid {
 				w.WriteHeader(404)
+				return
+			}
+			if len(parts) == 8 && parts[6] == "tool-result-receipts" {
+				if proof, ok := f.receipts[parts[7]]; ok {
+					write(proof)
+					return
+				}
+				state := "pending"
+				if turn.Status != "running" && turn.Status != "queued" {
+					state = "closed"
+				}
+				write(client.ToolResultReceipt{Status: state, ReceiptID: parts[7], ParentSessionID: sid, ParentTurnID: turn.TurnID})
 				return
 			}
 			if len(parts) == 7 && parts[6] == "interrupt" {

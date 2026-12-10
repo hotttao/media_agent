@@ -278,7 +278,7 @@ func ListObservations(ctx context.Context, c *app.RequestContext) {
 	}
 	out := &afs_sharing.ObservationsResponse{Observations: []*afs_sharing.ObservationResponse{}}
 	for _, v := range values {
-		out.Observations = append(out.Observations, &afs_sharing.ObservationResponse{MountId: v.MountID, InstanceId: v.InstanceID, IncarnationId: v.IncarnationID, DesiredRevision: v.DesiredRevision, Sequence: v.Sequence, State: v.State, ErrorCode: v.ErrorCode, ObservedAt: v.ObservedAt.Unix()})
+		out.Observations = append(out.Observations, &afs_sharing.ObservationResponse{AliasEpoch: v.AliasEpoch, MountId: v.MountID, InstanceId: v.InstanceID, IncarnationId: v.IncarnationID, DesiredRevision: v.DesiredRevision, Sequence: v.Sequence, State: v.State, ErrorCode: v.ErrorCode, ObservedAt: v.ObservedAt.Unix()})
 	}
 	c.JSON(200, out)
 
@@ -302,6 +302,6 @@ func GetMountPlan(ctx context.Context, c *app.RequestContext) {
 		return
 	}
 	c.Header("Cache-Control", "no-store")
-	c.JSON(200, &afs_sharing.MountPlanResponse{MountId: v.MountID, BindingId: v.BindingID, WorkspaceId: v.WorkspaceID, AgentConfigId: v.AgentConfigID, EnvironmentId: v.EnvironmentID, Name: v.Name, DirectoryId: v.DirectoryID, AccessKey: v.AccessKey, State: v.State, Access: string(v.Access), Revision: v.Revision})
+	c.JSON(200, &afs_sharing.MountPlanResponse{AliasEpoch: v.AliasEpoch, MountId: v.MountID, BindingId: v.BindingID, WorkspaceId: v.WorkspaceID, AgentConfigId: v.AgentConfigID, EnvironmentId: v.EnvironmentID, Name: v.Name, DirectoryId: v.DirectoryID, AccessKey: v.AccessKey, State: v.State, Access: string(v.Access), Revision: v.Revision})
 
 }

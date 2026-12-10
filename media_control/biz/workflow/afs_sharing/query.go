@@ -76,6 +76,15 @@ func (w *Workflow) Available(ctx context.Context, owner, workspace string) ([]d.
 			}
 		}
 	}
+	if w.Projects != nil {
+		ids, e := w.Projects.ProjectsForWorkspace(ctx, owner, workspace)
+		if e != nil {
+			return nil, e
+		}
+		for _, id := range ids {
+			subjects = append(subjects, d.GrantSubject{Type: "project", ID: id})
+		}
+	}
 	candidates, e := w.Store.CandidateDirectories(ctx, target.OrganizationID, subjects)
 	if e != nil {
 		return nil, e
@@ -90,6 +99,7 @@ func (w *Workflow) Available(ctx context.Context, owner, workspace string) ([]d.
 }
 
 type MountPlan struct {
+	AliasEpoch                                                                                         int64
 	MountID, BindingID, WorkspaceID, AgentConfigID, EnvironmentID, Name, DirectoryID, AccessKey, State string
 	Revision                                                                                           int64
 	Access                                                                                             d.Access
@@ -103,7 +113,7 @@ func (w *Workflow) Plan(ctx context.Context, owner, mountID string, revision int
 		return MountPlan{}, e
 	}
 	target, placement, e := w.workspace(ctx, owner, m.WorkspaceID)
-	if e != nil && m.State == "revoked" {
+	if e != nil && m.State != "active" {
 		target, e = w.cleanupWorkspace(ctx, m.WorkspaceID)
 		if e == nil && target.OwnerUserID != owner {
 			return MountPlan{}, d.ErrForbidden
@@ -122,8 +132,8 @@ func (w *Workflow) Plan(ctx context.Context, owner, mountID string, revision int
 	if m.Revision != revision || target.OrganizationID != dir.OrganizationID || placement.EnvironmentID != dir.EnvironmentID {
 		return MountPlan{}, d.ErrConflict
 	}
-	plan := MountPlan{MountID: m.ID, BindingID: m.BindingID, WorkspaceID: m.WorkspaceID, AgentConfigID: target.AgentConfiguration.ID, EnvironmentID: dir.EnvironmentID, Name: m.Name, DirectoryID: dir.ProviderDirectoryID, State: "unmounted", Revision: m.Revision, Access: m.Access}
-	if m.State == "revoked" || dir.State == "revoking" || dir.State == "revoked" || target.DesiredState != "running" && target.DesiredState != "stopped" {
+	plan := MountPlan{AliasEpoch: m.AliasEpoch, MountID: m.ID, BindingID: m.BindingID, WorkspaceID: m.WorkspaceID, AgentConfigID: target.AgentConfiguration.ID, EnvironmentID: dir.EnvironmentID, Name: m.Name, DirectoryID: dir.ProviderDirectoryID, State: "unmounted", Revision: m.Revision, Access: m.Access}
+	if m.State != "active" || dir.State == "revoking" || dir.State == "revoked" || target.DesiredState != "running" && target.DesiredState != "stopped" {
 		return plan, nil
 	}
 	source, e := w.cleanupWorkspace(ctx, dir.OwnerWorkspaceID)
@@ -159,6 +169,14 @@ func (w *Workflow) Plan(ctx context.Context, owner, mountID string, revision int
 			authorized = g.SubjectID == m.WorkspaceID
 		case "user":
 			authorized = g.SubjectID == owner
+		case "project":
+			if w.Projects != nil {
+				ok, org, e := w.Projects.AuthorizeProject(ctx, owner, g.SubjectID, m.WorkspaceID, "mount")
+				if e != nil {
+					return MountPlan{}, e
+				}
+				authorized = ok && org == dir.OrganizationID
+			}
 		case "team":
 			if w.Teams != nil {
 				facts, e := w.Teams.Authorize(ctx, owner, g.SubjectID, "view")
@@ -188,6 +206,9 @@ func (w *Workflow) Plan(ctx context.Context, owner, mountID string, revision int
 // ObservedMountState is a current-membership projection, not a caller-supplied
 // state. Old incarnations and incomplete membership can never report ready.
 func (w *Workflow) ObservedMountState(ctx context.Context, m *d.WorkspaceMount) string {
+	if m.State == "released" {
+		return "unmounted"
+	}
 	if w.Runtime == nil {
 		return "unknown"
 	}
@@ -200,7 +221,7 @@ func (w *Workflow) ObservedMountState(ctx context.Context, m *d.WorkspaceMount) 
 		return "unknown"
 	}
 	expected := "mounted"
-	if m.State == "revoked" {
+	if m.State != "active" {
 		expected = "unmounted"
 	}
 	if !complete || len(instances) == 0 && expected == "mounted" {
@@ -212,7 +233,7 @@ func (w *Workflow) ObservedMountState(ctx context.Context, m *d.WorkspaceMount) 
 		}
 		matched := false
 		for _, o := range observed {
-			if o.InstanceID == instance.ReplicaID && o.IncarnationID == instance.IncarnationID && o.DesiredRevision == m.Revision {
+			if o.InstanceID == instance.ReplicaID && o.IncarnationID == instance.IncarnationID && o.DesiredRevision == m.Revision && o.AliasEpoch == m.AliasEpoch {
 				if o.State == "error" {
 					return "error"
 				}

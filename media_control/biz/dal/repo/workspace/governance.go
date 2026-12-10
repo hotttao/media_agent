@@ -117,3 +117,16 @@ func (r *Repository) LockActiveWorkspace(ctx context.Context, id string) error {
 	}
 	return nil
 }
+
+// LockGovernedWorkspace permits the application to decide whether stopped or
+// retiring resources may participate in a metadata change or revocation.
+func (r *Repository) LockGovernedWorkspace(ctx context.Context, id string) (*d.ConfiguredWorkspace, error) {
+	var row model.Workspace
+	if e := dal.FromContext(ctx, r.db).Clauses(clause.Locking{Strength: "UPDATE"}).Where("id=?", id).Take(&row).Error; e != nil {
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			return nil, d.ErrNotFound
+		}
+		return nil, e
+	}
+	return r.GetGoverned(ctx, id)
+}

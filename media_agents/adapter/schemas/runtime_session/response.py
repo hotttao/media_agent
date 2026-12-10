@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -68,3 +70,15 @@ class AgentRequestResponse(BaseModel):
     response: dict[str, object] | None
     resolved_at: str | None
     created_at: str
+
+
+class ToolResultReceiptResponse(BaseModel):
+    status: Literal["pending", "recorded", "closed"]
+    receipt_id: str
+    parent_session_id: str
+    parent_turn_id: str
+    protocol_version: int = 0
+    call_id: str = ""
+    result_revision: int = 0
+    event_id: str = ""
+    sequence: int = 0

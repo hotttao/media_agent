@@ -38,6 +38,10 @@ class RuntimeSessionRepository(Protocol):
 
     async def find_completed_item(self, turn_id: str, item_id: str) -> UniversalEvent | None: ...
 
+    async def find_delivery_receipt(
+        self, session_id: str, turn_id: str, receipt_id: str
+    ) -> UniversalEvent | None: ...
+
     async def list_events_after(
         self, session_id: str, after_sequence: int, limit: int
     ) -> list[UniversalEvent]: ...

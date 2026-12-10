@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -55,18 +56,33 @@ func (p *memoryProvider) ValidateDirectory(_ context.Context, id, key string) (d
 func (p *memoryProvider) RevokeSessions(context.Context, string, string) error { return nil }
 
 type mountRuntime struct {
+	mu          sync.RWMutex
 	Incarnation string
 	FailReplica string
 }
 
 func (r *mountRuntime) Instances(_ context.Context, workspace string) ([]d.RuntimeInstance, bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	return []d.RuntimeInstance{{WorkspaceID: workspace, ReplicaID: "0", IncarnationID: r.Incarnation, Admission: "active"}, {WorkspaceID: workspace, ReplicaID: "1", IncarnationID: r.Incarnation, Admission: "active"}}, true, nil
 }
 func (r *mountRuntime) Apply(_ context.Context, owner, mount string, revision int64, i d.RuntimeInstance) (d.MountObservation, error) {
-	if i.ReplicaID == r.FailReplica {
+	if r.replicaFailed(i.ReplicaID) {
 		return d.MountObservation{}, errors.New("offline")
 	}
 	return d.MountObservation{MountID: mount, DesiredRevision: revision, InstanceID: i.ReplicaID, IncarnationID: i.IncarnationID, State: "unmounted"}, nil
+}
+
+func (r *mountRuntime) replicaFailed(id string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return id == r.FailReplica
+}
+func (r *mountRuntime) configure(incarnation, failed string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Incarnation = incarnation
+	r.FailReplica = failed
 }
 
 // reflectRuntime obtains the actual desired plan instead of claiming every
@@ -78,14 +94,14 @@ type reflectRuntime struct {
 }
 
 func (r *reflectRuntime) Apply(ctx context.Context, owner, mount string, revision int64, i d.RuntimeInstance) (d.MountObservation, error) {
-	if i.ReplicaID == r.FailReplica {
+	if r.replicaFailed(i.ReplicaID) {
 		return d.MountObservation{}, errors.New("offline")
 	}
 	plan, e := r.Workflow.Plan(ctx, owner, mount, revision)
 	if e != nil {
 		return d.MountObservation{}, e
 	}
-	return d.MountObservation{MountID: mount, DesiredRevision: revision, InstanceID: i.ReplicaID, IncarnationID: i.IncarnationID, State: plan.State}, nil
+	return d.MountObservation{AliasEpoch: plan.AliasEpoch, MountID: mount, DesiredRevision: revision, InstanceID: i.ReplicaID, IncarnationID: i.IncarnationID, State: plan.State}, nil
 }
 func TestControlHTTPAuthorizationProvisioningAndAllIncarnations(t *testing.T) {
 	dsn := os.Getenv("MEDIA_CONTROL_AFS_TEST_DSN")
@@ -139,15 +155,6 @@ func TestControlHTTPAuthorizationProvisioningAndAllIncarnations(t *testing.T) {
 	if e = placements.UpsertPlacement(ctx, &env.Placement{WorkspaceID: workspace, EnvironmentID: environment, Status: env.PlacementPlaced, Version: 1, UpdatedAt: now}, 0); e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() {
-		db.Exec("DELETE FROM afs_mount_observations WHERE mount_id IN(SELECT id FROM afs_workspace_mounts WHERE workspace_id=?)", workspace)
-		db.Exec("DELETE FROM afs_workspace_mounts WHERE workspace_id=?", workspace)
-		db.Exec("DELETE FROM afs_directory_grants WHERE binding_id IN(SELECT binding_id FROM afs_shared_directories WHERE owner_workspace_id=?)", workspace)
-		db.Exec("DELETE FROM afs_shared_directories WHERE owner_workspace_id=?", workspace)
-		db.Exec("DELETE FROM afs_bindings WHERE workspace_id=?", workspace)
-		db.Exec("DELETE FROM workspaces WHERE id=?", workspace)
-		db.Exec("DELETE FROM runtime_environments WHERE id=?", environment)
-	})
 	provider := &memoryProvider{}
 	runtime := &reflectRuntime{mountRuntime: mountRuntime{Incarnation: "inc-1", FailReplica: "1"}, Owner: owner}
 	w := &flow.Workflow{Runtime: runtime, Store: store, Bindings: store, Workspaces: workspaces, Placements: placements, Providers: map[string]flow.Provider{environment: provider}, Secrets: secret.New("fixture-encryption-key"), KeyVersion: "test-v1", Tx: dal.NewTxRunner(db)}
@@ -202,7 +209,7 @@ func TestControlHTTPAuthorizationProvisioningAndAllIncarnations(t *testing.T) {
 	if mount.ObservedState != "error" {
 		t.Fatal("partial replica failure reported ready", mount.ObservedState)
 	}
-	runtime.FailReplica = ""
+	runtime.configure("inc-1", "")
 	if e = reconciler.Reconcile(ctx, 100); e != nil {
 		t.Fatal(e)
 	}
@@ -210,7 +217,7 @@ func TestControlHTTPAuthorizationProvisioningAndAllIncarnations(t *testing.T) {
 	if e != nil || mounts.Mounts[0].ObservedState != "mounted" {
 		t.Fatal("mount did not converge", e)
 	}
-	runtime.Incarnation = "inc-2"
+	runtime.configure("inc-2", "")
 	if got := w.ObservedMountState(ctx, &d.WorkspaceMount{ID: mount.Id, WorkspaceID: workspace, Revision: mount.Revision, State: "active"}); got != "pending" {
 		t.Fatal("old incarnation reused as ready", got)
 	}

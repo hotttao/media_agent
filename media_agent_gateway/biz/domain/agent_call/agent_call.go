@@ -47,7 +47,7 @@ func (r Request) Validate() (Request, error) {
 	if r.TargetWorkspaceID == "" || strings.TrimSpace(r.Prompt) == "" || r.RequestKey == "" || len(r.Prompt) > 256<<10 || len(r.RequestKey) > 200 {
 		return r, ErrInvalid
 	}
-	if r.DeliveryPolicy != "automatic" && r.DeliveryPolicy != "poll" {
+	if r.DeliveryPolicy != "automatic" && r.DeliveryPolicy != "poll" && r.DeliveryPolicy != "foreground_with_receipt" {
 		return r, ErrInvalid
 	}
 	return r, nil

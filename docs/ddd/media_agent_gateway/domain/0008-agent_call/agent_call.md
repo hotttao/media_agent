@@ -5,6 +5,7 @@ dependencies:
   - agent_session
   - agent_task
 related_workflow:
+  - project_share_and_result_consumption
   - agent_call_execution
 ---
 
@@ -20,7 +21,7 @@ Agent Call 拥有父 Session 到子执行的委派关系、不可变结果版本
 | 查询结果 | `platform__get_agent_result`；按 call_id 查询，兼容 child_session_id 仅在唯一定位时允许；读取不消费 |
 | 取消 | `platform__cancel_agent_call`；持久取消意图，向后代传播，等待确定执行结局 |
 | 结算 | 后台扫描固定 Task/Turn；needs_input 通知与 final 结果分版本保存 |
-| 交付 | automatic 创建父 AgentTask；poll 仅保存结果；接收凭证与推理完成分离 |
+| 交付 | automatic 创建父 AgentTask；foreground_with_receipt 根据持久工具回执仲裁；poll 仅保存结果 |
 
 调用来源只取已验证的 Workspace、用户、Session 和 Turn。目标与调用方同组织；跨用户使用 Control 的显式 InvocationGrant，并保留发起人与目标执行主体。Project 准入仍属于后续能力，公开可读不能代替 invoke。不复制 Turn、Message 或 Event Store，不把子 Session 最新消息当作本次结果。
 
@@ -31,11 +32,11 @@ Agent Call 拥有父 Session 到子执行的委派关系、不可变结果版本
 | AgentCall | Execution、Result 通知 | 父 Session/request_key 同载荷幂等、异载荷冲突；结果 revision 单调，final 后不重开 |
 | ResultDelivery | 一项固定结果、预留父 Task ID、接收凭证 | UNIQUE(call_id,result_revision,kind)；重试复用相同父 Task ID |
 
-CallResult 是不可变实体，以 call_id/revision 标识；保存固定 Turn、消息引用及有界摘要。交付每次固定一项结果，不引入动态合并批次。当前适配器没有持久工具结果回执，因此不支持 consumed；前台默认 poll、后台默认 automatic，前台等待有界，断线不取消。
+CallResult 是不可变实体，以 call_id/revision 标识；保存固定 Turn、消息引用及有界摘要。交付每次固定一项结果，不引入动态合并批次。有可信父 Turn 的前台默认 foreground_with_receipt；无 Turn 的兼容调用默认 poll，后台默认 automatic。前台等待有界，断线不取消；普通 get_agent_result 保持 peek。ForegroundClaim 与 Call/Task 同事务创建，以 waiting/offered/closed 管理预留；offer 固定 token 和 result revision，只有 Runtime 已提交工具结果的凭据可以将 Delivery 变为 consumed。
 
 执行状态为 `reserved -> running -> waiting_input / waiting_descendants / settling -> completed / failed / cancelled`。waiting_input 在原执行得到授权回答后继续；waiting_descendants 要等待后代及其结果触发的总结 Task 结清。取消是 cancel_requested 意图；已提交 Turn 尚在运行、提交结果未知或后代未结清时保持 settling，不能仅因 Task 被标 cancelled 就宣布执行停止。已提交 final 不被晚到消息覆盖。
 
-交付状态为 `pending -> submitted -> delivered | dropped`。submitted 表示父 Task 意图已提交；delivered 必须有 Agent 持久接受的 Turn ID，不要求该 Turn 完成。父 Session 删除/失效或所属调用正在取消时可 dropped；暂停不丢弃，恢复后使用原父 Task 重试。
+交付状态为 `pending -> submitted -> delivered | dropped`，或 `pending -> consumed`。consumed 必须匹配指定 token/Call/revision/父 Session/Turn 的 Runtime 事件 ID/sequence，不能由 HTTP 返回、GET 或普通 assistant 文本触发。submitted 表示父 Task 意图已提交；delivered 必须有 Agent 持久接受的 Turn ID，不要求该 Turn 完成。父 Session 删除/失效或所属调用正在取消时可 dropped；暂停不丢弃，恢复后使用原父 Task 重试。
 
 - 同一子 Session 同时至多一个活动 Call，由部分唯一索引和事务受理锁共同保证。
 - 拒绝自调用和祖先 Session 环；默认调用深度上限 8、每父 Session 调用数上限 50。
@@ -72,3 +73,9 @@ CallRequested、ResultReady、DeliverySettled 是调用状态对应的业务事�
 Workspace 退出或调用授权被撤销时持久取消涉及 Call，沿既有取消链等待确定结局，父 Workspace 不再有效时丢弃自动交付。
 
 外部 Agent 不能借原始发起人的隐式 owner 决策调用其其他私有 Agent，进一步跨主体委派需要显式授权。Workspace 退出的本地 fence 与 Call 受理共用排序事务锁，阻止旧远程授权在删除屏障之后提交新 Call。
+
+## 前台恢复与自动回退
+
+迁移 000022 增加 agent_call_foreground_claims(call_id 主键、parent_turn_id、receipt_id 唯一、state、result_revision、version)，并扩展 policy/status CHECK。waiting/offered 不按时钟自动过期：Runtime 查询 pending 时保留；查询错误/404 不构成未消费证据；受锁确认 parent Turn 终态且无回执才转自动 Task。返回 running 且没有提供结果时可关闭 waiting claim，让后续结果自动交付。offer 与 fallback 共用父 Session admission 锁和 claim/Delivery CAS，避免查询与落库间隙产生双交付。后续 final 与已消费的 needs_input 使用不同结果 revision。
+
+回执记录在 Runtime 已有 UniversalEvent 内，与对应 Message 同事务提交，Gateway 仅保存其证明，不复制 Event Store。组合时序见 [Workflow 0017](../../../workflow/0017-project-share-and-result-consumption/project_share_and_result_consumption.md)。

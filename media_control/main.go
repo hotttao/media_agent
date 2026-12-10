@@ -5,8 +5,10 @@ import (
 	"log"
 	modelconnectionrepo "media_agent/media_control/biz/dal/repo/model_connection"
 	modelconnectionhandler "media_agent/media_control/biz/handler/model_connection"
+	projecthandler "media_agent/media_control/biz/handler/teamwork_project"
 	governancehandler "media_agent/media_control/biz/handler/workspace_governance"
 	modelconnectionservice "media_agent/media_control/biz/service/model_connection"
+	projectflow "media_agent/media_control/biz/workflow/teamwork_project"
 	governanceflow "media_agent/media_control/biz/workflow/workspace_governance"
 	"os"
 	"path/filepath"
@@ -183,7 +185,9 @@ func main() {
 	teamworkhandler.Configure(teamworkservice.New(teamworkStore, teamworkStore, dal.NewTxRunner(db), repo.New(db)))
 	eventCtx, cancelEvents := context.WithCancel(context.Background())
 	defer cancelEvents()
-	afsLifecycle := initAFS(eventCtx, cfg, db, teamAccess, internalToken)
+	projects := &projectflow.Workflow{Store: teamworkStore, Workspaces: repo.New(db), Teams: teamAccess, Tx: dal.NewTxRunner(db)}
+	projecthandler.Configure(projects)
+	afsLifecycle := initAFS(eventCtx, cfg, db, teamAccess, projects, internalToken)
 	governance := &governanceflow.Workflow{Workloads: runtimeApplication, Store: repo.New(db), Teams: teamAccess, Access: workspaceApplication, Tx: dal.NewTxRunner(db), Calls: sharedclient.WorkspaceCalls{BaseURL: envOr("MEDIA_AGENT_GATEWAY_URL", "http://127.0.0.1:8006"), ServiceToken: internalToken}}
 	if afsLifecycle != nil {
 		governance.AFS = afsLifecycle

@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	afs "media_agent/hertz_gen/external/afs"
+	managed "media_agent/hertz_gen/runtime/afsmanaged"
 	contract "media_agent/hertz_infra/agentworkload"
 	gateway "media_agent/media_agent_gateway/biz/shared/client"
 	control "media_agent/media_control/biz/shared/client"
@@ -71,13 +71,19 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 	}
 	docker(t, "network", "create", network)
 	names := []string{controllerName}
-	var fuseAPIs []afs.FuseServiceClient
+	var fuseAPIs []managed.ManagedFuseClient
+	var plans []gateway.AFSMountPlan
 	var connections []*grpc.ClientConn
 	t.Cleanup(func() {
 		cleanup, done := context.WithTimeout(context.Background(), 30*time.Second)
 		defer done()
-		for _, api := range fuseAPIs {
-			_, _ = api.Unmount(cleanup, &afs.UnmountRequest{Mountpoint: "/mnt/afs/requirements"})
+		for i, api := range fuseAPIs {
+			if i < len(plans) {
+				plan := plans[i]
+				plan.AliasEpoch += 100
+				plan.State = "unmounted"
+				_ = gateway.ReconcileManagedAFS(cleanup, api, plan)
+			}
 		}
 		for _, c := range connections {
 			_ = c.Close()
@@ -88,7 +94,7 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 		_ = exec.CommandContext(cleanup, "docker", "network", "rm", network).Run()
 		// The external provider writes as root. Restore only this test's
 		// temporary tree to its creator before testing.TempDir removes it.
-		out, err := exec.CommandContext(cleanup, "docker", "run", "--rm", "--user", "0:0", "--entrypoint", "chown", "-v", root+":/cleanup", providerImage, "-R", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid()), "/cleanup").CombinedOutput()
+		out, err := exec.CommandContext(cleanup, "docker", "run", "--rm", "--privileged", "--user", "0:0", "--entrypoint", "sh", "-v", root+":/cleanup:rshared", providerImage, "-c", `for alias in /cleanup/workloads/*/afs-mounts/*; do [ -e "$alias" ] || [ -d "$(dirname "$alias")" ] || continue; umount -l "$alias" 2>/dev/null || true; done; chown -R "$1" /cleanup`, "fixture-cleanup", fmt.Sprintf("%d:%d", os.Getuid(), os.Getgid())).CombinedOutput()
 		if err != nil {
 			t.Errorf("test fixture ownership cleanup failed: %v: %s", err, out)
 		}
@@ -125,7 +131,8 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 		specs = append(specs, spec)
 		names = append(names, name, name+"-afs")
 		agents = append(agents, name)
-		if _, e = svc.Ensure(ctx, native.State{Spec: spec, Version: 1}, "", "fixture", false); e != nil {
+		result, e := svc.Ensure(ctx, native.State{Spec: spec, Version: 1}, "", "fixture", false)
+		if e != nil {
 			t.Fatal("native AFS workload failed", e)
 		}
 		ip := docker(t, "inspect", "--format", "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}", name)
@@ -134,14 +141,15 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 			t.Fatal(e)
 		}
 		connections = append(connections, peer)
-		api := afs.NewFuseServiceClient(peer)
+		api := managed.NewManagedFuseClient(peer)
 		fuseAPIs = append(fuseAPIs, api)
 		access := "read_write"
 		if i == 1 {
 			access = "read_only"
 		}
-		plan := gateway.AFSMountPlan{DirectoryID: dirID, AccessKey: key, Name: "requirements", Access: access, State: "mounted"}
-		eventually(t, func() error { return gateway.ReconcileAFSFuse(ctx, api, controllerName+":9100", plan) })
+		plan := gateway.AFSMountPlan{ResourceUID: result.Container.ID, MountID: fmt.Sprintf("mount-%d", i), AliasEpoch: 1, Revision: 1, DirectoryID: dirID, AccessKey: key, Name: "requirements", Access: access, State: "mounted"}
+		plans = append(plans, plan)
+		eventually(t, func() error { return gateway.ReconcileManagedAFS(ctx, api, plan) })
 	}
 	docker(t, "exec", agents[0], "sh", "-c", "printf 'shared bytes' > /mnt/afs/requirements/spec.md")
 	eventually(t, func() error {
@@ -160,21 +168,58 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 	// Restart the actual external daemon, preserving the shared mount root. The
 	// wrapper must remove dead kernel mounts before this same plan can converge.
 	docker(t, "restart", agents[1]+"-afs")
-	readonly := gateway.AFSMountPlan{DirectoryID: dirID, AccessKey: key, Name: "requirements", Access: "read_only", State: "mounted"}
-	eventually(t, func() error { return gateway.ReconcileAFSFuse(ctx, fuseAPIs[1], controllerName+":9100", readonly) })
+	readonly := plans[1]
+	eventually(t, func() error { return gateway.ReconcileManagedAFS(ctx, fuseAPIs[1], readonly) })
 	if got := docker(t, "exec", agents[1], "cat", "/mnt/afs/requirements/spec.md"); got != "shared bytes" {
 		t.Fatal("restart lost shared bytes", got)
 	}
 	readonly.State = "unmounted"
-	if e = gateway.ReconcileAFSFuse(ctx, fuseAPIs[1], controllerName+":9100", readonly); e != nil {
-		t.Fatal(e)
-	}
+	readonly.AliasEpoch = 2
+	readonly.Revision = 2
+	eventually(t, func() error { return gateway.ReconcileManagedAFS(ctx, fuseAPIs[1], readonly) })
 	if e = exec.CommandContext(ctx, "docker", "exec", agents[1], "cat", "/mnt/afs/requirements/spec.md").Run(); e == nil {
 		t.Fatal("recipient still read after confirmed unmount")
 	}
 	if got := docker(t, "exec", agents[0], "cat", "/mnt/afs/requirements/spec.md"); got != "shared bytes" {
 		t.Fatal("unmount deleted physical content", got)
 	}
+	second, e := provider.CreateDirectory(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	reused := readonly
+	reused.State = "mounted"
+	reused.MountID = "mount-reused"
+	reused.AliasEpoch = 3
+	reused.Revision = 1
+	reused.DirectoryID = second.ID
+	reused.AccessKey = second.AccessKey
+	reused.Access = "read_write"
+	if e = gateway.ReconcileManagedAFS(ctx, fuseAPIs[1], reused); e != nil {
+		t.Fatal("new alias epoch did not mount", e)
+	}
+	plans[1] = reused
+	docker(t, "exec", agents[1], "sh", "-c", "printf 'new bytes' > /mnt/afs/requirements/new.md")
+	if e = gateway.ReconcileManagedAFS(ctx, fuseAPIs[1], readonly); e == nil {
+		t.Fatal("late unmount removed reused alias")
+	}
+	if got := docker(t, "exec", agents[1], "cat", "/mnt/afs/requirements/new.md"); got != "new bytes" {
+		t.Fatal("late unmount damaged new directory")
+	}
+	docker(t, "restart", agents[1]+"-afs")
+	eventually(t, func() error { return gateway.ReconcileManagedAFS(ctx, fuseAPIs[1], reused) })
+	if e = gateway.ReconcileManagedAFS(ctx, fuseAPIs[1], readonly); e == nil {
+		t.Fatal("sidecar restart forgot stale epoch fence")
+	}
+	if got := docker(t, "exec", agents[1], "cat", "/mnt/afs/requirements/new.md"); got != "new bytes" {
+		t.Fatal("sidecar restart lost new directory bytes")
+	}
+	released := reused
+	released.AliasEpoch = 4
+	released.Revision = 2
+	released.State = "unmounted"
+	eventually(t, func() error { return gateway.ReconcileManagedAFS(ctx, fuseAPIs[1], released) })
+	plans[1] = released
 	if done, e := svc.Retire(ctx, specs[1]); e != nil || !done {
 		t.Fatal("runtime retirement failed", e)
 	}
@@ -187,5 +232,12 @@ func TestLiveSharedBytesReadonlyRestartAndUnmount(t *testing.T) {
 	if got := docker(t, "exec", agents[0], "cat", "/mnt/afs/requirements/spec.md"); got != "shared bytes" {
 		t.Fatal("retirement removed shared bytes")
 	}
+
+	ownerReleased := plans[0]
+	ownerReleased.State = "unmounted"
+	ownerReleased.AliasEpoch = 2
+	ownerReleased.Revision = 2
+	eventually(t, func() error { return gateway.ReconcileManagedAFS(ctx, fuseAPIs[0], ownerReleased) })
+	plans[0] = ownerReleased
 
 }

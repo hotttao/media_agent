@@ -5,7 +5,8 @@ dependencies:
     - workspace
     - agent_configuration
 related_workflow:
-    - teamwork_runtime_change
+  - project_share_and_result_consumption
+  - teamwork_runtime_change
 ---
 
 ## 一句话职责
@@ -144,3 +145,9 @@ UNIQUE(project_id,workspace_id)，稳定 member_id 不复用。候选名单是�
 ### 目标领域事件
 
 `TeamworkProjectChanged(project_id,organization_id,roster_version,status,event_id)` 与项目配置同事务写 Outbox。它与 `TeamworkTopologyChanged` 是不同契约，旧消费者不得把两者合并。新任务按当前有效名单准入；已提交到 Agent 的任务沿既有生命周期处理。Gateway 用 Inbox 和单调版本收敛，不复制可写名单。
+
+## 项目目录授权的成员契约
+
+Project Grant 使用真实 Project/Roster。跨用户成员状态为 pending_consent -> active -> removed，只有 Workspace owner 在其当前管理权内确认后才 active；同 owner 提议可直接确认。项目 owner 的当前团队权、协调员有效状态及同组织边界持续核验。删除项目保留 deleted 墓碑，当前项目许可失效，不物理删除共享目录。成员变更 CAS project roster version，稳定 member ID 不重用。
+
+当前 Project Grant 实现存入迁移 000031 的 `teamwork_projects`（state=active/deleted、version）与 `teamwork_project_roster`（state=pending_consent/active/removed），经 `TeamworkProjectService` 管理。上文 TeamworkProjectChanged Outbox/Run 是目标协作生命周期，本轮共享授权读取实时 Project/Roster 并持续对账，没有宣称已发布该目标事件。Topology 仍按既有版本事件运行。

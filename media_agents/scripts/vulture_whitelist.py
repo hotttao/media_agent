@@ -65,3 +65,8 @@ _.ContextGauge
 
 # ACP's external dispatcher calls this inherited virtual hook by name.
 _._dispatch_notification
+
+# Pydantic receipt protocol fields serialized by FastAPI, consumed by Gateway.
+_.parent_session_id
+_.parent_turn_id
+_.result_revision

@@ -32,7 +32,7 @@ func (r *Repository) GetDirectory(ctx context.Context, id string) (*d.SharedDire
 }
 func (r *Repository) FindDirectory(ctx context.Context, ws, name string) (*d.SharedDirectory, error) {
 	var row model.AfsSharedDirectory
-	if e := dal.FromContext(ctx, r.db).Where("owner_workspace_id=? AND name=?", ws, name).First(&row).Error; e != nil {
+	if e := dal.FromContext(ctx, r.db).Where("owner_workspace_id=? AND name=? AND state<>?", ws, name, "revoked").First(&row).Error; e != nil {
 		return nil, afsError(e)
 	}
 	return directoryDomain(row), nil
@@ -116,11 +116,11 @@ func (r *Repository) GetMount(ctx context.Context, id string) (*d.WorkspaceMount
 	return mountDomain(row), nil
 }
 func (r *Repository) PutMount(ctx context.Context, v *d.WorkspaceMount, expected int64) error {
-	row := &model.AfsWorkspaceMount{ID: v.ID, BindingID: v.BindingID, WorkspaceID: v.WorkspaceID, Name: v.Name, GrantID: v.GrantID, Access: string(v.Access), State: v.State, Revision: v.Revision, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	row := &model.AfsWorkspaceMount{AliasEpoch: v.AliasEpoch, ID: v.ID, BindingID: v.BindingID, WorkspaceID: v.WorkspaceID, Name: v.Name, GrantID: v.GrantID, Access: string(v.Access), State: v.State, Revision: v.Revision, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 	if expected == 0 {
 		return afsError(dal.FromContext(ctx, r.db).Create(row).Error)
 	}
-	res := dal.FromContext(ctx, r.db).Model(&model.AfsWorkspaceMount{}).Where("id=? AND binding_id=? AND workspace_id=? AND revision=?", v.ID, v.BindingID, v.WorkspaceID, expected).Updates(map[string]any{"grant_id": v.GrantID, "access": v.Access, "state": v.State, "revision": expected + 1, "updated_at": v.UpdatedAt})
+	res := dal.FromContext(ctx, r.db).Model(&model.AfsWorkspaceMount{}).Where("id=? AND binding_id=? AND workspace_id=? AND revision=?", v.ID, v.BindingID, v.WorkspaceID, expected).Updates(map[string]any{"alias_epoch": v.AliasEpoch, "grant_id": v.GrantID, "access": v.Access, "state": v.State, "revision": expected + 1, "updated_at": v.UpdatedAt})
 	if res.Error != nil {
 		return res.Error
 	}
@@ -131,8 +131,8 @@ func (r *Repository) PutMount(ctx context.Context, v *d.WorkspaceMount, expected
 	return nil
 }
 func (r *Repository) SaveObservation(ctx context.Context, v *d.MountObservation) error {
-	row := &model.AfsMountObservation{MountID: v.MountID, InstanceID: v.InstanceID, IncarnationID: v.IncarnationID, DesiredRevision: v.DesiredRevision, Sequence: v.Sequence, State: v.State, ErrorCode: v.ErrorCode, ObservedAt: v.ObservedAt}
-	res := dal.FromContext(ctx, r.db).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "mount_id"}, {Name: "instance_id"}, {Name: "incarnation_id"}}, DoUpdates: clause.AssignmentColumns([]string{"desired_revision", "sequence", "state", "error_code", "observed_at"}), Where: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "EXCLUDED.desired_revision >= afs_mount_observations.desired_revision AND EXCLUDED.sequence > afs_mount_observations.sequence"}}}}).Create(row)
+	row := &model.AfsMountObservation{AliasEpoch: v.AliasEpoch, MountID: v.MountID, InstanceID: v.InstanceID, IncarnationID: v.IncarnationID, DesiredRevision: v.DesiredRevision, Sequence: v.Sequence, State: v.State, ErrorCode: v.ErrorCode, ObservedAt: v.ObservedAt}
+	res := dal.FromContext(ctx, r.db).Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "mount_id"}, {Name: "instance_id"}, {Name: "incarnation_id"}}, DoUpdates: clause.AssignmentColumns([]string{"alias_epoch", "desired_revision", "sequence", "state", "error_code", "observed_at"}), Where: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "EXCLUDED.desired_revision >= afs_mount_observations.desired_revision AND EXCLUDED.sequence > afs_mount_observations.sequence"}}}}).Create(row)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -148,7 +148,7 @@ func (r *Repository) Observations(ctx context.Context, id string) ([]d.MountObse
 	}
 	out := make([]d.MountObservation, 0, len(rows))
 	for _, v := range rows {
-		out = append(out, d.MountObservation{MountID: v.MountID, InstanceID: v.InstanceID, IncarnationID: v.IncarnationID, DesiredRevision: v.DesiredRevision, Sequence: v.Sequence, State: v.State, ErrorCode: v.ErrorCode, ObservedAt: v.ObservedAt})
+		out = append(out, d.MountObservation{AliasEpoch: v.AliasEpoch, MountID: v.MountID, InstanceID: v.InstanceID, IncarnationID: v.IncarnationID, DesiredRevision: v.DesiredRevision, Sequence: v.Sequence, State: v.State, ErrorCode: v.ErrorCode, ObservedAt: v.ObservedAt})
 	}
 	return out, nil
 }
@@ -159,7 +159,7 @@ func directoryDomain(v model.AfsSharedDirectory) *d.SharedDirectory {
 	return &d.SharedDirectory{BindingID: v.BindingID, OwnerWorkspaceID: v.OwnerWorkspaceID, OrganizationID: v.OrganizationID, EnvironmentID: v.EnvironmentID, Name: v.Name, ProviderDirectoryID: v.ProviderDirectoryID, Permission: v.Permission, OperationID: v.OperationID, State: v.State, ErrorCode: v.ErrorCode, KeyVersion: v.KeyVersion, CredentialCiphertext: v.CredentialCiphertext, Version: v.Version, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 func mountDomain(v model.AfsWorkspaceMount) *d.WorkspaceMount {
-	return &d.WorkspaceMount{ID: v.ID, BindingID: v.BindingID, WorkspaceID: v.WorkspaceID, Name: v.Name, GrantID: v.GrantID, Access: d.Access(v.Access), State: v.State, Revision: v.Revision, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
+	return &d.WorkspaceMount{AliasEpoch: v.AliasEpoch, ID: v.ID, BindingID: v.BindingID, WorkspaceID: v.WorkspaceID, Name: v.Name, GrantID: v.GrantID, Access: d.Access(v.Access), State: v.State, Revision: v.Revision, CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt}
 }
 
 func (r *Repository) LockDirectory(ctx context.Context, id string) error {
@@ -206,4 +206,44 @@ func (r *Repository) HasWorkspaceResources(ctx context.Context, id string) (bool
 	var count int64
 	e := dal.FromContext(ctx, r.db).Raw("SELECT (SELECT count(*) FROM afs_shared_directories WHERE owner_workspace_id=?) + (SELECT count(*) FROM afs_workspace_mounts WHERE workspace_id=?)", id, id).Scan(&count).Error
 	return count > 0, e
+}
+
+func (r *Repository) LastDirectory(ctx context.Context, workspace, name string) (*d.SharedDirectory, error) {
+	var row model.AfsSharedDirectory
+	if e := dal.FromContext(ctx, r.db).Where("owner_workspace_id=? AND name=?", workspace, name).Order("created_at DESC,binding_id DESC").Take(&row).Error; e != nil {
+		return nil, afsError(e)
+	}
+	return directoryDomain(row), nil
+}
+func (r *Repository) ClaimAlias(ctx context.Context, m *d.WorkspaceMount) (int64, error) {
+	var epoch int64
+	res := dal.FromContext(ctx, r.db).Raw("INSERT INTO afs_alias_slots(workspace_id,name,epoch,mount_id) VALUES(?,?,1,?) ON CONFLICT(workspace_id,name) DO UPDATE SET epoch=afs_alias_slots.epoch+1,mount_id=EXCLUDED.mount_id WHERE afs_alias_slots.mount_id='' RETURNING epoch", m.WorkspaceID, m.Name, m.ID).Scan(&epoch)
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	if epoch < 1 {
+		return 0, d.ErrConflict
+	}
+	return epoch, nil
+}
+func (r *Repository) BumpAlias(ctx context.Context, m *d.WorkspaceMount) (int64, error) {
+	var epoch int64
+	res := dal.FromContext(ctx, r.db).Raw("UPDATE afs_alias_slots SET epoch=epoch+1 WHERE workspace_id=? AND name=? AND mount_id=? AND epoch=? RETURNING epoch", m.WorkspaceID, m.Name, m.ID, m.AliasEpoch).Scan(&epoch)
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	if epoch < 1 {
+		return 0, d.ErrConflict
+	}
+	return epoch, nil
+}
+func (r *Repository) FreeAlias(ctx context.Context, m *d.WorkspaceMount) error {
+	res := dal.FromContext(ctx, r.db).Exec("UPDATE afs_alias_slots SET mount_id='' WHERE workspace_id=? AND name=? AND mount_id=? AND epoch=?", m.WorkspaceID, m.Name, m.ID, m.AliasEpoch)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return d.ErrConflict
+	}
+	return nil
 }

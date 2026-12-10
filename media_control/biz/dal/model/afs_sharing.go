@@ -22,6 +22,7 @@ type AfsDirectoryGrant struct {
 func (AfsDirectoryGrant) TableName() string { return "afs_directory_grants" }
 
 type AfsWorkspaceMount struct {
+	AliasEpoch                                               int64
 	ID, BindingID, WorkspaceID, Name, GrantID, Access, State string
 	Revision                                                 int64
 	CreatedAt, UpdatedAt                                     time.Time
@@ -30,6 +31,7 @@ type AfsWorkspaceMount struct {
 func (AfsWorkspaceMount) TableName() string { return "afs_workspace_mounts" }
 
 type AfsMountObservation struct {
+	AliasEpoch                int64
 	MountID                   string `gorm:"primaryKey"`
 	InstanceID                string `gorm:"primaryKey"`
 	IncarnationID             string `gorm:"primaryKey"`

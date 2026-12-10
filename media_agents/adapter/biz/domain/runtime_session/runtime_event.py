@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from dataclasses import dataclass
+from uuid import UUID
 
 from adapter.biz.domain.runtime_session.errors import InvalidTurn
 
@@ -87,10 +89,16 @@ def normalize_tool_result(
     content = item.get("content") if isinstance(item, dict) else None
     if not isinstance(content, list):
         raise InvalidTurn("tool result item has no content")
+    receipts: list[dict[str, object]] = []
+    normalized["delivery_receipts"] = receipts
     for part in content:
         if not isinstance(part, dict) or _name(part.get("type")) != "tool_result":
             continue
         output = str(part.get("output") or "").replace("\x00", "\ufffd")
+        if not part.get("is_error") and isinstance(item, dict) and item.get("status") != "failed":
+            receipt = extract_delivery_receipt(output)
+            if receipt is not None and receipt not in receipts:
+                receipts.append(receipt)
         original_bytes = len(output.encode("utf-8"))
         stored, truncated = _truncate_utf8(output, limit)
         part["output"] = stored
@@ -130,3 +138,49 @@ def _valid_suffix(value: bytes, limit: int) -> str:
 
 def _name(value: object) -> str:
     return str(value or "").strip().lower().replace("-", "_")
+
+
+def extract_delivery_receipt(output: str) -> dict[str, object] | None:
+    """Only recognize a platform MCP envelope, never arbitrary nested child content."""
+    try:
+        value = json.loads(output)
+        if not isinstance(value, dict) or value.get("isError"):
+            return None
+        if "structuredContent" in value:
+            value = value["structuredContent"]
+        elif "content" in value and isinstance(value["content"], list):
+            parts = value["content"]
+            if len(parts) != 1 or not isinstance(parts[0], dict):
+                return None
+            value = json.loads(parts[0].get("text", ""))
+        if not isinstance(value, dict):
+            return None
+        marker = value.get("_platform_delivery_receipt")
+        if (
+            not isinstance(marker, dict)
+            or type(marker.get("protocol_version")) is not int
+            or marker.get("protocol_version") != 1
+        ):
+            return None
+        for key in ("receipt_id", "call_id", "parent_session_id", "parent_turn_id"):
+            field = marker.get(key)
+            if not isinstance(field, str) or str(UUID(field)) != field:
+                return None
+        revision = marker.get("result_revision")
+        if type(revision) is not int or revision <= 0:
+            return None
+        if value.get("call_id") != marker["call_id"] or value.get("result_revision") != revision:
+            return None
+        return {
+            key: marker[key]
+            for key in (
+                "protocol_version",
+                "receipt_id",
+                "call_id",
+                "parent_session_id",
+                "parent_turn_id",
+                "result_revision",
+            )
+        }
+    except (ValueError, TypeError, KeyError):
+        return None

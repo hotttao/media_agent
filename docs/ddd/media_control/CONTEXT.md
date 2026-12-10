@@ -177,3 +177,11 @@ _禁用替代词_：Read Permission、目录 Grant、用户登录状态
 **Workspace Retirement（工作空间退出）**:
 停止受理新工作、结清在途调用和共享挂载、回收运行实例并保留业务墓碑的过程。
 _禁用替代词_：物理文件删除、仅停止容器
+
+**Project Directory Grant（项目目录授权）**:
+允许当前有效且已同意加入的项目 Workspace 在接收许可内选择共享目录的授权；成员资格、目录上限与挂载意图分别校验。
+_禁用替代词_：Auth Team Grant、任意 project_id
+
+**Alias Epoch（别名代次）**:
+同一 Workspace 挂载别名的单调受理代次；用于隔离释放前命令与复用后的新挂载。
+_禁用替代词_：Mount Revision、Instance Incarnation

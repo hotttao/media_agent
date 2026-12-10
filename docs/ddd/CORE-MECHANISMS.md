@@ -1,6 +1,6 @@
 # agent-platform 核心机制迁移：领域设计评审稿
 
-状态：五个核心机制的设计入口（2026-12-06）；2026-12-09 已按后续授权实现 AFS 与 call_agent，见其 Domain/Workflow、[AFS 计划](../plan/agent-afs.md)与[调用计划](../plan/agent-call.md)。其余机制仍为待实施设计。本文覆盖矩阵中的 `covered` 表示设计归属，不代表所有能力已开发。
+状态：五个核心机制的设计入口（2026-12-06）；2026-12-09 已按后续授权实现 AFS 与 call_agent，见其 Domain/Workflow、[AFS 计划](../plan/agent-afs.md)与[调用计划](../plan/agent-call.md)。2026-12-10 进一步补齐 Project Grant、别名释放与前台持久消费（见 [补全计划](../plan/afs-call-completion.md)）；完整 Teamwork、原生 Memory 与 Builder 仍为待实施设计。本文覆盖矩阵中的 `covered` 表示设计归属，不代表所有能力已开发。
 
 ## 结论与边界
 
@@ -186,4 +186,6 @@ flowchart TD
 
 本节覆盖上表的历史基线差距：Control 原生共享 Workflow、生成的 AfsSharingService、Gateway 私有实例执行、外部 AFS 生成 gRPC 适配和 Docker/Kubernetes FUSE 装配已实现；Call 持久受理、嵌套结算、needs_input、自动交付、取消和未知提交恢复已实现。入口为 managed Agent 的平台 MCP 工具。
 
-范围保留：跨用户 invoke 与 Workspace 退出已由后续调用治理实现；Project Grant、原生 Memory 内容、Builder、完整 Teamwork 仍未实施；没有持久 tool_result 回执，不声明 consumed。AFS 没有别名释放和物理删除承诺。具体数据模型以对应 Domain/规格为准，初始矩阵的“落地情况”用于记录迁移前基线。
+跨用户 invoke 与 Workspace 退出已由调用治理实现。2026-12-10 补齐权威 Project/Roster 与 Project Grant、持久 AliasSlot/managed FUSE 内核卸载屏障及安全复用、Runtime 工具事件消费回执与自动回退仲裁。具体证据见 [补全计划](../plan/afs-call-completion.md)和[审查记录](../review/afs-call-completion.md)。初始矩阵的“落地情况”保留为迁移前基线。
+
+仍待开发：完整 Teamwork 的项目编辑/候选查询、Run/SessionLink/协调会话及项目资源自动编排；原生 Memory Entry/Revision/CAS/Attachment/FUSE/Reflection；Builder ChangeProposal/Decision/ApplyReceipt 与 Workspace Command；这些新增机制的平台管理 UI 和 Go SDK 高级封装。AFS 物理文件删除与 Web 文件浏览未纳入当前实现。真实模型推理 E2E、真实 Kubernetes FUSE 属于验收事项，不能与未开发功能混列。

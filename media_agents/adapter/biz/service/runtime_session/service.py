@@ -273,7 +273,17 @@ class RuntimeSessionService:
     async def persist_runtime_event(
         self, session_id: str, turn_id: str, payload: dict[str, object]
     ) -> UniversalEvent:
+        payload = dict(payload)
+        markers = payload.pop("delivery_receipts", None)
         envelope = RuntimeEventEnvelope.parse(payload)
+        if envelope.is_tool_result and isinstance(markers, list):
+            payload["delivery_receipts"] = [
+                marker
+                for marker in markers
+                if isinstance(marker, dict)
+                and marker.get("parent_session_id") == session_id
+                and marker.get("parent_turn_id") == turn_id
+            ]
         if envelope.is_live or envelope.is_terminal:
             raise InvalidTurn("live and terminal events use dedicated workflow paths")
 
@@ -308,6 +318,43 @@ class RuntimeSessionService:
             )
             await self._repository.add_event(session, event, message)
             return event
+
+        return await self._tx.run_in_tx(operation)
+
+    async def delivery_receipt(
+        self, session_id: str, turn_id: str, receipt_id: str
+    ) -> dict[str, object]:
+        async def operation() -> dict[str, object]:
+            await self._locked(session_id)
+            turn = await self._repository.get_turn(turn_id)
+            if turn is None or turn.session_id != session_id:
+                raise InvalidTurn("receipt Turn does not belong to Session")
+            event = await self._repository.find_delivery_receipt(session_id, turn_id, receipt_id)
+            if event is not None:
+                markers = event.payload.get("delivery_receipts")
+                if isinstance(markers, list):
+                    for marker in markers:
+                        if (
+                            isinstance(marker, dict)
+                            and marker.get("receipt_id") == receipt_id
+                            and marker.get("parent_session_id") == session_id
+                            and marker.get("parent_turn_id") == turn_id
+                        ):
+                            return {
+                                **marker,
+                                "status": "recorded",
+                                "event_id": event.event_id,
+                                "sequence": event.sequence,
+                            }
+            status = (
+                "pending" if turn.status in {TurnStatus.RUNNING, TurnStatus.QUEUED} else "closed"
+            )
+            return {
+                "status": status,
+                "receipt_id": receipt_id,
+                "parent_session_id": session_id,
+                "parent_turn_id": turn_id,
+            }
 
         return await self._tx.run_in_tx(operation)
 

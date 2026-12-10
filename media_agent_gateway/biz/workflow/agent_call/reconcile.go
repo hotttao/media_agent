@@ -360,7 +360,7 @@ func (r *Reconciler) publish(ctx context.Context, c *d.Call, kind, turnID, reque
 		if e = r.Calls.Save(tx, c, c.Version); e != nil {
 			return e
 		}
-		if c.DeliveryPolicy != "automatic" {
+		if c.DeliveryPolicy == "poll" {
 			return nil
 		}
 		return r.Calls.CreateDelivery(tx, &d.Delivery{ID: uuid.NewString(), CallID: c.ID, ParentSessionID: c.ParentSessionID, ParentTaskID: uuid.NewString(), Kind: kind, ResultRevision: result.Revision, Status: "pending", ReceiptJSON: "{}", Version: 1, CreatedAt: now, UpdatedAt: now})
@@ -401,6 +401,53 @@ func (r *Reconciler) reconcileDelivery(ctx context.Context, v d.Delivery) error 
 		v.ErrorCode = "parent_inactive"
 		return r.Calls.SaveDelivery(ctx, &v, v.Version)
 	}
+	var foreground *d.ForegroundClaim
+	if v.Status == "pending" && c.DeliveryPolicy == "foreground_with_receipt" {
+		store, ok := r.Calls.(d.ForegroundRepository)
+		if !ok {
+			return d.ErrInvalid
+		}
+		foreground, e = store.Foreground(ctx, c.ID)
+		if e != nil {
+			return e
+		}
+		if foreground.State != "closed" && (foreground.ResultRevision == 0 || foreground.ResultRevision == v.ResultRevision) {
+			runtime, e := r.runtime(ctx, parent)
+			if e != nil {
+				return e
+			}
+			reader, ok := runtime.(client.ToolReceiptReader)
+			if !ok {
+				return d.ErrInvalid
+			}
+			proof, e := reader.ToolResultReceipt(ctx, parent.ID, foreground.ParentTurnID, foreground.ReceiptID)
+			if e != nil {
+				return e
+			}
+			if receiptMatches(proof, foreground, parent.ID, v.ResultRevision) {
+				raw, _ := json.Marshal(proof)
+				return r.Tx.RunInTx(ctx, func(tx context.Context) error {
+					if e := r.Calls.LockAdmission(tx, parent.ID); e != nil {
+						return e
+					}
+					foreground.State = "closed"
+					if e := store.SaveForeground(tx, foreground, foreground.Version); e != nil {
+						return e
+					}
+					v.Status = "consumed"
+					v.ReceiptJSON = string(raw)
+					return r.Calls.SaveDelivery(tx, &v, v.Version)
+				})
+			}
+			if proof == nil || proof.Status != "closed" || proof.ReceiptID != foreground.ReceiptID || proof.ParentSessionID != parent.ID || proof.ParentTurnID != foreground.ParentTurnID {
+				return nil
+			}
+			// Terminal Turn with no receipt: its session lock prevents late writes.
+			foreground.State = "closed"
+		} else {
+			foreground = nil
+		}
+	}
 	if v.Status == "pending" {
 		runtime, e := r.runtime(ctx, parent)
 		if e != nil {
@@ -437,6 +484,11 @@ func (r *Reconciler) reconcileDelivery(ctx context.Context, v d.Delivery) error 
 		return r.Tx.RunInTx(ctx, func(tx context.Context) error {
 			if e := r.Calls.LockAdmission(tx, parent.ID); e != nil {
 				return e
+			}
+			if foreground != nil {
+				if e := r.Calls.(d.ForegroundRepository).SaveForeground(tx, foreground, foreground.Version); e != nil {
+					return e
+				}
 			}
 			incoming, e := r.Calls.ActiveForChild(tx, parent.ID)
 			if e != nil && !errors.Is(e, d.ErrNotFound) {

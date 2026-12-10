@@ -142,19 +142,23 @@ paths:
       - in: path
         name: session_id
         required: true
-        schema: {type: string}
+        schema:
+          type: string
       - in: path
         name: idempotency_key
         required: true
-        schema: {type: string}
+        schema:
+          type: string
       responses:
         '200':
           description: Exactly the accepted Turn for this Session and submission key
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/TurnResponse'}
+              schema:
+                $ref: '#/components/schemas/TurnResponse'
         '404':
-          description: No accepted submission is currently visible; not proof no request is in flight
+          description: No accepted submission is currently visible; not proof no request
+            is in flight
   /api/v1/runtime-sessions/{session_id}/turns/{turn_id}:
     get:
       operationId: getTurn
@@ -362,6 +366,37 @@ paths:
         '200':
           description: Admission, operation/version, running count, owned Session
             IDs and quiesced flag; quiesced also requires local tasks to finish flushing
+  /api/v1/runtime-sessions/{session_id}/turns/{turn_id}/tool-result-receipts/{receipt_id}:
+    get:
+      operationId: getToolResultReceipt
+      description: Read committed tool-result evidence under the Session lock. closed
+        means the parent Turn is terminal and no receipt exists. HTTP errors are not
+        negative proof.
+      parameters:
+      - in: path
+        name: session_id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: turn_id
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: receipt_id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Durable receipt or locked Turn boundary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ToolResultReceiptResponse'
+        '404':
+          description: Session or Turn not found; never enables fallback
 components:
   schemas:
     ResolveAgentRequestRequest:
@@ -717,6 +752,39 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+    ToolResultReceiptResponse:
+      type: object
+      required:
+      - status
+      - receipt_id
+      - parent_session_id
+      - parent_turn_id
+      properties:
+        status:
+          type: string
+          enum:
+          - pending
+          - recorded
+          - closed
+        receipt_id:
+          type: string
+        parent_session_id:
+          type: string
+        parent_turn_id:
+          type: string
+        call_id:
+          type: string
+        event_id:
+          type: string
+        protocol_version:
+          type: integer
+          format: int64
+        result_revision:
+          type: integer
+          format: int64
+        sequence:
+          type: integer
+          format: int64
   securitySchemes:
     RuntimeAssertion:
       type: apiKey

@@ -1685,6 +1685,8 @@ components:
                     type: string
                 state:
                     type: string
+                alias_epoch:
+                    type: string
         ApplyTopologyChangedRequest:
             type: object
             properties:

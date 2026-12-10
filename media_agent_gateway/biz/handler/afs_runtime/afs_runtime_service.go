@@ -32,7 +32,7 @@ func ApplyMount(ctx context.Context, c *app.RequestContext) {
 		c.JSON(409, map[string]string{"error": "afs_not_converged"})
 		return
 	}
-	c.JSON(consts.StatusOK, &afs_runtime.ApplyMountResponse{MountId: v.MountID, DesiredRevision: v.Revision, ReplicaId: v.ReplicaID, IncarnationId: v.IncarnationID, State: v.State})
+	c.JSON(consts.StatusOK, &afs_runtime.ApplyMountResponse{AliasEpoch: v.AliasEpoch, MountId: v.MountID, DesiredRevision: v.Revision, ReplicaId: v.ReplicaID, IncarnationId: v.IncarnationID, State: v.State})
 
 }
 

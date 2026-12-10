@@ -164,6 +164,25 @@ class SqlRuntimeSessionRepository:
         row = (await current_session().execute(statement)).scalar_one_or_none()
         return _event_to_domain(row) if row is not None else None
 
+    async def find_delivery_receipt(
+        self, session_id: str, turn_id: str, receipt_id: str
+    ) -> UniversalEvent | None:
+        statement = (
+            select(UniversalEventRow)
+            .where(
+                UniversalEventRow.session_id == session_id,
+                UniversalEventRow.turn_id == turn_id,
+                UniversalEventRow.event_type == "item.completed",
+                UniversalEventRow.payload["delivery_receipts"].contains(
+                    [{"receipt_id": receipt_id}]
+                ),
+            )
+            .order_by(UniversalEventRow.sequence)
+            .limit(1)
+        )
+        row = (await current_session().execute(statement)).scalar_one_or_none()
+        return _event_to_domain(row) if row is not None else None
+
     async def list_events_after(
         self, session_id: str, after_sequence: int, limit: int
     ) -> list[UniversalEvent]:
